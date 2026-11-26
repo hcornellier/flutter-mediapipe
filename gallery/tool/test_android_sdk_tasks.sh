@@ -55,7 +55,8 @@ for attempt in 1 2; do
   # emulators flutter test sometimes installs the app and then hears nothing
   # more, so a run still going at 60 minutes has stalled.
   status=0
-  run_suite 3600 integration_test/sdk_all_test.dart --dart-define=SDK_GPU=skip || status=$?
+  run_suite 3600 integration_test/sdk_all_test.dart --dart-define=SDK_GPU=skip \
+    --dart-define=SDK_GPU_NAME=swiftshader || status=$?
   [ "$status" = 0 ] && break
   # A run that started no test reached no verdict, so the suites run once more
   # (tool/ci/retry_unstarted_suite.py). Once a test has started, a failure or a
