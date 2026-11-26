@@ -30,6 +30,11 @@
   emulator's GPU (`-gpu guest`) and CPU against Google's own C API output on
   the same emulator, and that output against the checked-in references in
   `test/fixtures/android_gpu/` (`tool/android_gpu_reference/`).
+- On Android the GPU's name is now read through FFI, from EGL and OpenGL
+  ES, instead of through a Java plugin. The name still decides which tasks
+  offer the GPU on a device, and it keeps the form `renderer (vendor)`.
+- The package no longer contains Java or Gradle code. Tasks ran through
+  FFI already, and apps need no change.
 
 ## 0.5.0
 

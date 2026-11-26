@@ -40,8 +40,9 @@ app ships only the families it depends on, with no setting:
   text and audio tasks on the CPU, and the large models stay on 64-bit), and
   every task calls the C API through FFI, as on iOS and the desktop. The Java
   plugins, core's `TaskHost` library, Google's AARs and their Gradle setup are
-  gone, with the `official_android_sdk` setting; the vision plugin only names
-  the GPU. The libraries need Android 9: a `minSdk` below 28 fails the build
+  gone, with the `official_android_sdk` setting. Vision's Java plugin, which
+  only named the GPU, went in 0.6.0: the name is read through FFI too. The
+  libraries need Android 9: a `minSdk` below 28 fails the build
   with the fix. Model paths reach the C API absolute (`nativeModelPath`),
   since Google's Android resolver reads a relative path as an APK asset.
 - **Emulator GPU.** An Android emulator renders OpenGL ES in software
