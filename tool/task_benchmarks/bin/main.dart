@@ -433,14 +433,17 @@ Future<void> benchmark(int iterations, int reloads) async {
     };
     final fixtureDir =
         '${repo.path}/packages/mediapipe-task-vision/test/fixtures/interactive_segmentation';
-    final reference = jsonDecode(
-      await File('$fixtureDir/official_reference.json').readAsString(),
-    ) as Json;
+    final reference =
+        jsonDecode(
+              await File('$fixtureDir/official_reference.json').readAsString(),
+            )
+            as Json;
     final entry = (reference['cases'] as List).cast<Json>().firstWhere(
       (c) => c['name'] == 'raw-dog',
     );
-    final imageBytes = await File('$fixtureDir/animals-299x150.rgb')
-        .readAsBytes();
+    final imageBytes = await File(
+      '$fixtureDir/animals-299x150.rgb',
+    ).readAsBytes();
     check(
       sha256.convert(imageBytes).toString() == reference['raw']['sha256'],
       'Segmenter input hash',
@@ -474,15 +477,18 @@ Future<void> benchmark(int iterations, int reloads) async {
     // Google's 1.3.0 mask on an M1-class Mac, as GitHub's macOS runners are.
     final golden =
         ((jsonDecode(
-                  await File('$fixtureDir/mediapipe-1.3.0/goldens.json')
-                      .readAsString(),
-                ) as Json)['sets']
+                      await File(
+                        '$fixtureDir/mediapipe-1.3.0/goldens.json',
+                      ).readAsString(),
+                    )
+                    as Json)['sets']
                 as Json)['macos_arm64']['raw-dog']
             as Json;
     final maskBytes = Uint8List.fromList(
       gzip.decode(
-        await File('$fixtureDir/mediapipe-1.3.0/${golden['mask']}')
-            .readAsBytes(),
+        await File(
+          '$fixtureDir/mediapipe-1.3.0/${golden['mask']}',
+        ).readAsBytes(),
       ),
     );
     check(
