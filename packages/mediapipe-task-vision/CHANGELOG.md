@@ -21,6 +21,11 @@
   Linux build lacks, so the first GPU detection fails with UNIMPLEMENTED.
   Code that checks `supportedDelegates` runs them on the CPU there. Image
   Segmenter keeps the Linux GPU.
+- Interactive Segmenter's tests compare with Google's 1.3.0 masks, dumped
+  from its C library on each host CPU (macOS arm64, Linux x64, Linux arm64)
+  with per-host tolerances measured on GitHub's runners, since 1.3.0's
+  XNNPACK kernels differ between AVX2 and AVX512 CPUs
+  (`test/fixtures/interactive_segmentation/mediapipe-1.3.0/goldens.json`).
 - `gallery/tool/test_android_gpu.sh` checks the four tasks on an API 35
   emulator's GPU (`-gpu guest`) and CPU against Google's own C API output on
   the same emulator, and that output against the checked-in references in
