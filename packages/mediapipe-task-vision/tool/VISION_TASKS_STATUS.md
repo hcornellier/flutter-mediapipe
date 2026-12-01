@@ -32,13 +32,13 @@ have no home in `tool/coverage/matrix.json` yet, so they are kept by hand.
 | Task | Web | iOS | Android | macOS | Linux | Windows |
 | --- | --- | --- | --- | --- | --- | --- |
 | Face Detector | WebGL | Metal | GPU [l] | CPU [h] | CPU [i] | CPU |
-| Face Landmarker | WebGL | Metal | GPU | CPU [h] | GL ES | CPU |
+| Face Landmarker | WebGL | Metal | GPU | CPU [h] | CPU [m] | CPU |
 | Hand Landmarker | WebGL | Metal | GPU [l] | CPU [h] | CPU [k] | CPU |
 | Pose Landmarker | WebGL | Metal | GPU [l] | CPU [h] | CPU [k] | CPU |
 | Gesture Recognizer | WebGL | Metal | GPU [l] | CPU [h] | CPU [k] | CPU |
 | Holistic Landmarker | WebGL | CPU [e] | CPU [e] | CPU [e] | CPU [e] | CPU |
-| Object Detector | WebGL | Metal | GPU | CPU [h] | GL ES | CPU |
-| Image Classifier | WebGL | Metal | GPU | CPU [h] | GL ES | CPU |
+| Object Detector | WebGL | Metal | GPU | CPU [h] | CPU [m] | CPU |
+| Image Classifier | WebGL | Metal | GPU | CPU [h] | CPU [m] | CPU |
 | Image Embedder | WebGL | Metal | GPU | CPU [h] | CPU [f] | CPU |
 | Image Segmenter | WebGL | Metal | CPU [j] | CPU [h] | GL ES | CPU |
 | Interactive Segmenter (strokes) | WebGL | CPU | CPU | CPU [g] | CPU [g] | ✗ [b] |
@@ -90,9 +90,9 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   ([h]).
 - **Linux and Windows:** `tool/test_desktop.py` compares every task with
   references the pinned wheel generates on the same runner, then builds and
-  runs a Flutter app. Linux GPU (Face, Object Detector, Image Classifier and
-  Image Segmenter; Hand, Pose and Gesture until 1.2.3 [k]) matches Google's own
-  GPU output on CI runners, x64 and arm64,
+  runs a Flutter app. Linux GPU (Image Segmenter; Face, Object Detector and
+  Image Classifier until 1.2.3 [m]; Hand, Pose and Gesture until 1.2.3 [k])
+  matches Google's own GPU output on CI runners, x64 and arm64,
   whose Mesa renderer is renamed past Google's software-GPU check
   (`tool/prepare_gpu_reference.py --test`); a physical GPU run is pending.
 
@@ -144,6 +144,13 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   `test/fixtures/android_gpu/`. That software GPU is 3 to 50 times slower
   than the emulator's CPU, so the package keeps emulators on the CPU; no
   physical phone has run 1.3.0 yet.
+- [m] Since 1.3.0, Google's Linux library runs Face Landmarker, Object
+  Detector and Image Classifier on LiteRT too, and its GPU graphs ask LiteRT
+  for OpenGL buffers (kGlBuffer) that the Linux LiteRT build lacks, so the
+  first GPU detection fails with UNIMPLEMENTED (`inference_runner_litert.cc`,
+  `litert_tensor_buffer.h`) on x64 and arm64, the way [i] says for Face
+  Detector. Google's 1.2.3 library ran all three on Linux GPUs (Mesa). The
+  package offers the CPU there; Image Segmenter keeps the Linux GPU.
 - [j] Google's Android Image Segmenter aborts the app when
   it reads a GPU mask: its C library on a Pixel 3 (Adreno 630), and its Java
   SDK before it on PowerVR GPUs (Galaxy A12, Pixel 10, Pixel 11). No caller

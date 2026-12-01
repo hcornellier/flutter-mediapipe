@@ -15,6 +15,12 @@
 - On Linux, the same four tasks stay on the CPU with a new reason: Google's
   1.3.0 Linux library builds LiteRT without the OpenGL buffer support their
   GPU inference needs, so it fails with UNIMPLEMENTED.
+- On Linux, Face Landmarker, Object Detector and Image Classifier now offer
+  the CPU only, as on Windows: Google's 1.3.0 Linux library runs them on
+  LiteRT too, and their GPU graphs ask it for OpenGL buffers (kGlBuffer) the
+  Linux build lacks, so the first GPU detection fails with UNIMPLEMENTED.
+  Code that checks `supportedDelegates` runs them on the CPU there. Image
+  Segmenter keeps the Linux GPU.
 - `gallery/tool/test_android_gpu.sh` checks the four tasks on an API 35
   emulator's GPU (`-gpu guest`) and CPU against Google's own C API output on
   the same emulator, and that output against the checked-in references in

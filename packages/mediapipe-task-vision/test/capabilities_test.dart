@@ -144,11 +144,17 @@ void main() {
     expect(objectDetectorCapabilitiesForPlatform(mac).runtimeVersion, '1.2.3');
   });
 
-  test('Face Landmarker offers GPU on Linux x64, not Windows', () {
+  test('Face Landmarker offers no GPU on Linux x64 or Windows', () {
     TaskCapabilities on(String os) => faceLandmarkerCapabilitiesForPlatform(
       TaskPlatform(operatingSystem: os, architecture: 'x64'),
     );
-    expect(on('linux').supportedDelegates, {Delegate.cpu, Delegate.gpu});
+    // Google's 1.3.0 Linux library builds LiteRT without the OpenGL buffers
+    // Face Landmarker's GPU inference asks for (kGlBuffer).
+    expect(on('linux').supportedDelegates, {Delegate.cpu});
+    expect(
+      on('linux').unavailableReasons[Delegate.gpu],
+      contains('OpenGL buffer'),
+    );
     expect(on('windows').supportedDelegates, {Delegate.cpu});
     expect(on('windows').unavailableReasons[Delegate.gpu], isNotNull);
   });
@@ -177,15 +183,20 @@ void main() {
         claim(x64).unavailableReasons[Delegate.gpu],
       );
     }
-    // Google's aarch64 library runs these four on OpenGL ES, matching its
-    // own GPU output on CI as on Linux x64.
+    // Google's aarch64 library runs Image Segmenter on OpenGL ES, matching
+    // its own GPU output on CI as on Linux x64. Its 1.3.0 LiteRT has no
+    // OpenGL buffers for Face Landmarker, Image Classifier or Object
+    // Detector, as on Linux x64.
+    expect(imageSegmenterCapabilitiesForPlatform(arm).supportedDelegates, {
+      Delegate.cpu,
+      Delegate.gpu,
+    });
     for (final claim in [
       faceLandmarkerCapabilitiesForPlatform,
       imageClassifierCapabilitiesForPlatform,
-      imageSegmenterCapabilitiesForPlatform,
       objectDetectorCapabilitiesForPlatform,
     ]) {
-      expect(claim(arm).supportedDelegates, {Delegate.cpu, Delegate.gpu});
+      expect(claim(arm).supportedDelegates, {Delegate.cpu});
     }
   });
 
@@ -253,11 +264,12 @@ void main() {
     expect(result.unavailableReasons[Delegate.gpu], isNotNull);
   });
 
-  test('Object Detector desktop x64: Linux GPU, Windows CPU only', () {
+  test('Object Detector desktop x64: CPU only on Linux and Windows', () {
     final linux = objectDetectorCapabilitiesForPlatform(
       const TaskPlatform(operatingSystem: 'linux', architecture: 'x64'),
     );
-    expect(linux.supportedDelegates, {Delegate.cpu, Delegate.gpu});
+    expect(linux.supportedDelegates, {Delegate.cpu});
+    expect(linux.unavailableReasons[Delegate.gpu], contains('OpenGL buffer'));
     final windows = objectDetectorCapabilitiesForPlatform(
       const TaskPlatform(operatingSystem: 'windows', architecture: 'x64'),
     );
@@ -287,7 +299,8 @@ void main() {
       (handLandmarkerCapabilitiesForPlatform, false),
       (poseLandmarkerCapabilitiesForPlatform, false),
       (gestureRecognizerCapabilitiesForPlatform, false),
-      (imageClassifierCapabilitiesForPlatform, true),
+      // And Image Classifier's, since 1.3.0.
+      (imageClassifierCapabilitiesForPlatform, false),
       (imageSegmenterCapabilitiesForPlatform, true),
       // Google's Linux runtime aborts the embedder on GPU.
       (imageEmbedderCapabilitiesForPlatform, false),
@@ -295,7 +308,8 @@ void main() {
       (holisticLandmarkerCapabilitiesForPlatform, false),
       // The same for Face Detector's model.
       (faceDetectorCapabilitiesForPlatform, false),
-      (faceLandmarkerCapabilitiesForPlatform, true),
+      // Face Landmarker's too, since 1.3.0.
+      (faceLandmarkerCapabilitiesForPlatform, false),
     ]) {
       expect(claim(linux).supportedDelegates.contains(Delegate.gpu), onLinux);
       expect(claim(windows).supportedDelegates, isNot(contains(Delegate.gpu)));
@@ -317,6 +331,9 @@ void main() {
       handLandmarkerCapabilitiesForPlatform,
       poseLandmarkerCapabilitiesForPlatform,
       gestureRecognizerCapabilitiesForPlatform,
+      faceLandmarkerCapabilitiesForPlatform,
+      imageClassifierCapabilitiesForPlatform,
+      objectDetectorCapabilitiesForPlatform,
     ]) {
       expect(
         claim(linux).unavailableReasons[Delegate.gpu],
