@@ -419,13 +419,13 @@ Future<void> bundleFamilyRuntime(
 }
 
 /// The oldest release of each task family that reads this core's libraries:
-/// 0.3.0 moved to MediaPipe 1.2.3, whose `MpBaseOptions` grew from 72 to 80
-/// bytes, so every task's options after it moved by 8.
-const _minimumFamilyRelease = (0, 3, 0);
+/// 0.6.0 moved to MediaPipe 1.3.0, whose `MpBaseOptions` grew from 80 to 144
+/// bytes, so every task's options after it moved by 64.
+const _minimumFamilyRelease = (0, 6, 0);
 
 /// Stops the build when [packageRoot] is a pub.dev release of [package]
 /// older than [_minimumFamilyRelease], which would pass this core's
-/// libraries options laid out for MediaPipe 1.2.2.
+/// libraries options laid out for MediaPipe 1.2.3.
 ///
 /// Only hosted releases are checked, where the version names the code. A path
 /// or git checkout passes, as does a pubspec without a plain version.
