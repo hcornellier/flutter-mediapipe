@@ -310,6 +310,60 @@ external int prewarmSchema(
   MpErrorOut error,
 );
 
+// Added in MediaPipe 1.3.0: a boolean question's own prewarm, which also fits
+// its examples on an embedding model.
+@Native<Int32 Function(Pointer<Void>, Pointer<MpBooleanQuestion>, MpErrorOut)>(
+  symbol: 'MpDecisionMakerPrewarmBoolean',
+  assetId: _asset,
+)
+external int prewarmBoolean(
+  Pointer<Void> task,
+  Pointer<MpBooleanQuestion> question,
+  MpErrorOut error,
+);
+
+// Added in MediaPipe 1.3.0: fit a question's examples and export the
+// serialized FittedHead, freed with [freeFittedHead].
+@Native<
+  Int32 Function(
+    Pointer<Void>,
+    Pointer<MpBooleanQuestion>,
+    Pointer<Pointer<Uint8>>,
+    Pointer<Int32>,
+    MpErrorOut,
+  )
+>(symbol: 'MpDecisionMakerExportFittedHeadBoolean', assetId: _asset)
+external int exportFittedHeadBoolean(
+  Pointer<Void> task,
+  Pointer<MpBooleanQuestion> question,
+  Pointer<Pointer<Uint8>> fittedHead,
+  Pointer<Int32> fittedHeadLength,
+  MpErrorOut error,
+);
+
+@Native<
+  Int32 Function(
+    Pointer<Void>,
+    Pointer<MpChoiceQuestion>,
+    Pointer<Pointer<Uint8>>,
+    Pointer<Int32>,
+    MpErrorOut,
+  )
+>(symbol: 'MpDecisionMakerExportFittedHeadChoice', assetId: _asset)
+external int exportFittedHeadChoice(
+  Pointer<Void> task,
+  Pointer<MpChoiceQuestion> question,
+  Pointer<Pointer<Uint8>> fittedHead,
+  Pointer<Int32> fittedHeadLength,
+  MpErrorOut error,
+);
+
+@Native<Void Function(Pointer<Uint8>)>(
+  symbol: 'MpDecisionMakerFreeFittedHead',
+  assetId: _asset,
+)
+external void freeFittedHead(Pointer<Uint8> fittedHead);
+
 @Native<Int32 Function(Pointer<Void>, MpErrorOut)>(
   symbol: 'MpDecisionMakerClose',
   assetId: _asset,

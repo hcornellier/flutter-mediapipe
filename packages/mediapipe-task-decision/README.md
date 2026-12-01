@@ -126,6 +126,20 @@ reads. The default, 0, keeps the model's own budget (512 for EmbeddingGemma
 2). The engine reserves memory for the whole budget when the task is
 created, and cuts a longer input off without an error.
 
+## Examples and fitted heads
+
+On an embedding model such as EmbeddingGemma 2, a question can be answered
+from examples instead of a description, as Google's Python and Web APIs
+allow: `BooleanQuestion('', positiveExamples: [...], negativeExamples:
+[...])`, or a `ChoiceQuestion` with `examples` for every key. The first
+evaluation fits a small classifier on the examples' embeddings.
+`exportFittedHeadBoolean` and `exportFittedHeadChoice` return that
+classifier as bytes; pass them back as `fittedHead` (with an empty
+condition, or no choices) to skip fitting next time. A head only fits the
+model it came from unless `skipHeadCompatibilityCheck` is set. Google's
+export is not byte for byte repeatable, but heads from the same examples
+give the same answers. These need MediaPipe 1.3.0.
+
 ## Prewarming
 
 `prewarmBoolean`, `prewarmChoice` and `prewarmScore` prepare Google's engine
