@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mediapipe_gallery/catalog.dart';
@@ -14,7 +12,8 @@ const _gpu = String.fromEnvironment('SDK_GPU', defaultValue: 'optional');
 
 /// Every Face Detector model the gallery's menu offers downloads from
 /// Google, matches its pin and finds the portrait's face on each delegate
-/// the page offers.
+/// the page offers for it ([TaskModel.offers]: the CPU only for a model
+/// Google's native GPU cannot compile).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -25,30 +24,17 @@ void main() {
         final task = supportedTasks(platform, {'face_detector'}).single;
         final delegates = [
           for (final delegate in task.capabilities(platform).supportedDelegates)
-            if (delegate == Delegate.cpu || _gpu != 'skip') delegate,
+            if ((delegate == Delegate.cpu || _gpu != 'skip') &&
+                model.offers(delegate))
+              delegate,
         ];
         expect(delegates, contains(Delegate.cpu));
         final bytes = await downloadModel(model);
         final frame = await loadSample('portrait.jpg');
         for (final delegate in delegates) {
-          // MediaPipe 1.3.0's Android GPU delegate compiles the whole model
-          // or refuses it, and the sparse model has ops it does not run
-          // (Pixel 8a Mali and Galaxy S24 Adreno, Test Lab run 46693553868),
-          // so there a refusal for that reason passes too.
-          final mayRefuse =
-              Platform.isAndroid &&
-              delegate == Delegate.gpu &&
-              model.name.startsWith('BlazeFace Sparse');
-          final FaceDetector detector;
-          try {
-            detector = await FaceDetector.create(
-              FaceDetectorOptions(modelBytes: bytes, delegate: delegate),
-            );
-          } on TaskException catch (e) {
-            if (!mayRefuse) rethrow;
-            expect('$e', contains('not supported by the GPU delegate'));
-            continue;
-          }
+          final detector = await FaceDetector.create(
+            FaceDetectorOptions(modelBytes: bytes, delegate: delegate),
+          );
           try {
             final result = await detector.detect(frame.image);
             expect(result.detections, hasLength(1), reason: '$delegate');
