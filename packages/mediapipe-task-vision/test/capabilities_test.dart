@@ -181,17 +181,13 @@ void main() {
         claim(x64).unavailableReasons[Delegate.gpu],
       );
     }
-    // Google's aarch64 library runs Image Segmenter on OpenGL ES, matching
-    // its own GPU output on CI as on Linux x64. Its 1.3.0 LiteRT has no
-    // OpenGL buffers for Face Landmarker, Image Classifier or Object
-    // Detector, as on Linux x64.
-    expect(imageSegmenterCapabilitiesForPlatform(arm).supportedDelegates, {
-      Delegate.cpu,
-      Delegate.gpu,
-    });
+    // Google's 1.3.0 aarch64 library has no LiteRT OpenGL buffers for Face
+    // Landmarker, Image Classifier, Object Detector or (since its December 1
+    // build) Image Segmenter, as on Linux x64.
     for (final claim in [
       faceLandmarkerCapabilitiesForPlatform,
       imageClassifierCapabilitiesForPlatform,
+      imageSegmenterCapabilitiesForPlatform,
       objectDetectorCapabilitiesForPlatform,
     ]) {
       expect(claim(arm).supportedDelegates, {Delegate.cpu});
@@ -290,7 +286,7 @@ void main() {
       architecture: 'arm64',
       version: '15.0',
     );
-    // macOS runs every task but Holistic on Metal.
+    // macOS runs every task but Holistic on Metal, and Linux none on 1.3.0.
     for (final (claim, onLinux) in [
       // Google's 1.3.0 Linux library builds LiteRT without the OpenGL
       // buffers their hand detector and pose landmarks model need.
@@ -299,7 +295,8 @@ void main() {
       (gestureRecognizerCapabilitiesForPlatform, false),
       // And Image Classifier's, since 1.3.0.
       (imageClassifierCapabilitiesForPlatform, false),
-      (imageSegmenterCapabilitiesForPlatform, true),
+      // And Image Segmenter's, since Google's December 1 1.3.0 build.
+      (imageSegmenterCapabilitiesForPlatform, false),
       // Google's Linux runtime aborts the embedder on GPU.
       (imageEmbedderCapabilitiesForPlatform, false),
       // Neither runtime opens Holistic's blendshapes model on GPU.
@@ -334,6 +331,7 @@ void main() {
       gestureRecognizerCapabilitiesForPlatform,
       faceLandmarkerCapabilitiesForPlatform,
       imageClassifierCapabilitiesForPlatform,
+      imageSegmenterCapabilitiesForPlatform,
       objectDetectorCapabilitiesForPlatform,
     ]) {
       expect(
@@ -369,7 +367,8 @@ void main() {
         allOf(contains('PowerVR'), contains('Adreno 630')),
       );
     }
-    // Only Image Segmenter is withdrawn, and only on Android.
+    // Only Image Segmenter is withdrawn, and only on Android: a Linux host
+    // with a PowerVR GPU gets the Linux reason, not the Android one.
     expect(
       imageClassifierCapabilitiesForPlatform(
         android('PowerVR Rogue GE8320 (Imagination Technologies)'),
@@ -382,8 +381,10 @@ void main() {
       gpu: 'PowerVR B-Series BXE-4-32 (Imagination Technologies)',
     );
     expect(
-      imageSegmenterCapabilitiesForPlatform(linuxPowerVr).supportedDelegates,
-      contains(Delegate.gpu),
+      imageSegmenterCapabilitiesForPlatform(
+        linuxPowerVr,
+      ).unavailableReasons[Delegate.gpu],
+      allOf(contains('OpenGL buffer'), isNot(contains('Adreno 630'))),
     );
   });
 
