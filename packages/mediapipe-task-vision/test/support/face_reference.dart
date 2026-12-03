@@ -136,14 +136,17 @@ void _verifyReceipt(
   }
 }
 
-Map<String, dynamic>? _metalBounds;
+Map<String, dynamic>? _gpuBounds;
 
-/// The tolerance for one GPU comparison on this host. On macOS the package's
-/// Metal output differs from Google's reference wheel's by measured,
-/// noise-sized amounts (Metal's rounding): a group listed in
-/// fixtures/macos_metal/tolerances.json uses its recorded bound there, never
-/// less than [tolerance], and a `task/group@input` entry bounds that input
-/// alone. Elsewhere, and for the CPU, [tolerance] stands.
+/// The tolerance for one GPU comparison on this host. The package's GPU
+/// output differs from Google's reference wheel's by measured, noise-sized
+/// amounts where the two compute differently: on macOS (Metal's rounding,
+/// fixtures/macos_metal/tolerances.json) and on Linux (the 1.3.0 library runs
+/// on LiteRT's GPU accelerator in half precision, the reference wheel on
+/// TensorFlow Lite's OpenGL ES delegate; fixtures/linux_gl/tolerances.json).
+/// A group listed in the host's file uses its recorded bound, never less than
+/// [tolerance], and a `task/group@input` entry bounds that input alone.
+/// Elsewhere, and for the CPU, [tolerance] stands.
 num gpuTolerance(
   String task,
   String delegate,
@@ -151,16 +154,20 @@ num gpuTolerance(
   num tolerance, {
   String? input,
 }) {
-  if (!Platform.isMacOS || delegate != 'gpu') return tolerance;
-  _metalBounds ??=
+  if (delegate != 'gpu' || !(Platform.isMacOS || Platform.isLinux)) {
+    return tolerance;
+  }
+  _gpuBounds ??=
       jsonDecode(
             File(
-              'test/fixtures/macos_metal/tolerances.json',
+              Platform.isMacOS
+                  ? 'test/fixtures/macos_metal/tolerances.json'
+                  : 'test/fixtures/linux_gl/tolerances.json',
             ).readAsStringSync(),
           )['bounds']
           as Map<String, dynamic>;
   final entry =
-      _metalBounds!['$task/$group@$input'] ?? _metalBounds!['$task/$group'];
+      _gpuBounds!['$task/$group@$input'] ?? _gpuBounds!['$task/$group'];
   final bound = (entry as Map?)?['tolerance'] as num?;
   return bound == null || bound < tolerance ? tolerance : bound;
 }

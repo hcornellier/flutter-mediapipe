@@ -33,24 +33,19 @@ final _selectedTasks =
     };
 
 // Each selected task's GPU output is compared with the official wheel's GPU
-// output for the cases that reference holds: on Linux, same-host ones
-// (MEDIAPIPE_GPU_REFERENCE_DIR, from tool/prepare_gpu_reference.py
-// --landmark-tasks or --hand), while the package offers the Linux GPU, as it
-// does again with MediaPipe 1.3.0. macOS compares Hand with
+// output for the cases that reference holds. The wheel does not run these
+// tasks on the Linux GPU, which the package offers again with MediaPipe
+// 1.3.0, so linux_c_api_gpu_test.dart compares that GPU with Google's C API
+// instead. macOS compares Hand with
 // its checked-in physical-Mac references, or with same-host ones, which
 // tool/test_macos_references.py also generates for Gesture and Pose.
-final _linuxGpuGap = handLandmarkerCapabilitiesForPlatform(
-  const TaskPlatform(operatingSystem: 'linux', architecture: 'x64'),
-).unavailableReasons[Delegate.gpu];
 final _gpuSkip = Platform.isMacOS
     ? null
-    : Platform.isLinux && _linuxGpuGap != null
-    ? _linuxGpuGap
-    : Platform.isLinux &&
-          Platform.environment['MEDIAPIPE_GPU_REFERENCE_DIR'] != null
-    ? null
-    : 'Landmark GPU is validated on Linux against same-host references '
-          '(MEDIAPIPE_GPU_REFERENCE_DIR).';
+    : Platform.isLinux
+    ? "Google's reference wheel does not run these tasks on the Linux GPU; "
+          "linux_c_api_gpu_test.dart compares it with Google's C API."
+    : 'Landmark GPU is validated on macOS against the reference wheel, and '
+          "on Linux against Google's C API.";
 
 void main() {
   final reference = loadFaceReference(

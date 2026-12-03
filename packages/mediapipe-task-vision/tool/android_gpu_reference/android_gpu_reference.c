@@ -1,8 +1,10 @@
 // Google's own outputs for Hand Landmarker, Gesture Recognizer, Pose
-// Landmarker and Face Detector on an Android device or emulator, through
-// Google's C API alone (no Dart, no package code), on the CPU or the GPU.
-// The Android GPU references in test/fixtures/android_gpu/ come from it; see
-// prepare_android_gpu_reference.sh and that folder's README.
+// Landmarker and Face Detector on an Android device or emulator, or on a
+// Linux host, through Google's C API alone (no Dart, no package code), on the
+// CPU or the GPU. The Android GPU references in test/fixtures/android_gpu/
+// come from it; see prepare_android_gpu_reference.sh and that folder's
+// README. On Linux, tool/prepare_gpu_reference.py --c-api-tasks builds and
+// runs it for test/linux_c_api_gpu_test.dart.
 //
 // usage: android_gpu_reference <cpu|gpu> <models dir> <samples dir>
 // Prints one JSON object on stdout. The images are decoded by Google's own
@@ -42,7 +44,11 @@ static void base_options(struct MpBaseOptions* base, const char* models,
   base->file_descriptor = -1;
   base->delegate = gpu ? MP_DELEGATE_GPU : MP_DELEGATE_CPU;
   base->host_environment = MP_HOST_ENVIRONMENT_FLUTTER;
+#ifdef __ANDROID__
   base->host_system = MP_HOST_SYSTEM_ANDROID;
+#else
+  base->host_system = MP_HOST_SYSTEM_LINUX;
+#endif
   base->host_version = "android-gpu-reference";
 }
 
@@ -203,6 +209,9 @@ int main(int argc, char** argv) {
     return 1;
   }
   int gpu = strcmp(argv[1], "gpu") == 0;
+  // One write at exit, so nothing the library prints lands inside the JSON.
+  static char buffer[1 << 20];
+  setvbuf(stdout, buffer, _IOFBF, sizeof buffer);
   printf("{\"delegate\":\"%s\",", gpu ? "GPU" : "CPU");
   hand(argv[2], argv[3], gpu, 0);
   printf(",");

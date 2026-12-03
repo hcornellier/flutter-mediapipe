@@ -13,6 +13,10 @@ const _model = 'models/blaze_face_short_range.tflite';
 
 void main() {
   for (final delegate in Delegate.values) {
+    // Google's reference wheel does not run Face Detector on the Linux GPU,
+    // so it writes no same-host GPU reference for a group to load there;
+    // linux_c_api_gpu_test.dart compares the Linux GPU with Google's C API.
+    if (delegate == Delegate.gpu && Platform.isLinux) continue;
     group(
       delegate.name,
       () => _testDelegate(delegate),
