@@ -12,11 +12,11 @@ Every target uses Google's official runtime, with no rebuild of MediaPipe:
 | Target | Runtime |
 | --- | --- |
 | Web | `@mediapipe/tasks-vision` 1.2.3 JavaScript/WASM through `mediapipe_vision` |
-| iOS arm64 and simulator | Google's 1.2.3 vision library (`MediaPipeTasksVisionC`), which this package's hook bundles |
-| Android arm64, x86_64 and 32-bit armeabi-v7a (CPU) | Google's 1.2.3 vision library (`libmediapipe_tasks_vision.so`), which this package's hook bundles |
-| macOS arm64 | Google's 1.2.3 vision library (`libmediapipe_tasks_vision`) |
-| Linux x64 and arm64 | Google's 1.2.3 vision library |
-| Windows x64 and arm64 | Google's 1.2.3 vision library |
+| iOS arm64 and simulator | Google's 1.3.0 vision library (`MediaPipeTasksVisionC`), which this package's hook bundles |
+| Android arm64, x86_64 and 32-bit armeabi-v7a (CPU) | Google's 1.3.0 vision library (`libmediapipe_tasks_vision.so`), which this package's hook bundles |
+| macOS arm64 | Google's 1.3.0 vision library (`libmediapipe_tasks_vision`) |
+| Linux x64 and arm64 | Google's 1.3.0 vision library |
+| Windows x64 and arm64 | Google's 1.3.0 vision library |
 
 ## Support
 
@@ -31,11 +31,11 @@ have no home in `tool/coverage/matrix.json` yet, so they are kept by hand.
 
 | Task | Web | iOS | Android | macOS | Linux | Windows |
 | --- | --- | --- | --- | --- | --- | --- |
-| Face Detector | WebGL | Metal | GPU [l] | Metal [h] | CPU [i] | CPU |
+| Face Detector | WebGL | Metal | GPU [l] | Metal [h] | GL ES [i] | CPU |
 | Face Landmarker | WebGL | Metal | GPU | Metal [h] | GL ES | CPU |
-| Hand Landmarker | WebGL | Metal | GPU [l] | Metal [h] | CPU [k] | CPU |
-| Pose Landmarker | WebGL | Metal | GPU [l] | Metal [h] | CPU [k] | CPU |
-| Gesture Recognizer | WebGL | Metal | GPU [l] | Metal [h] | CPU [k] | CPU |
+| Hand Landmarker | WebGL | Metal | GPU [l] | Metal [h] | GL ES [k] | CPU |
+| Pose Landmarker | WebGL | Metal | GPU [l] | Metal [h] | GL ES [k] | CPU |
+| Gesture Recognizer | WebGL | Metal | GPU [l] | Metal [h] | GL ES [k] | CPU |
 | Holistic Landmarker | WebGL | CPU [e] | CPU [e] | CPU [e] | CPU [e] | CPU |
 | Object Detector | WebGL | Metal | GPU | Metal [h] | GL ES | CPU |
 | Image Classifier | WebGL | Metal | GPU | Metal [h] | GL ES | CPU |
@@ -89,11 +89,15 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   references in the package suites).
 - **Linux and Windows:** `tool/test_desktop.py` compares every task with
   references the pinned wheel generates on the same runner, then builds and
-  runs a Flutter app. Linux GPU (Face, Object Detector, Image Classifier and
-  Image Segmenter; Hand, Pose and Gesture until 1.2.3 [k]) matches Google's own
-  GPU output on CI runners, x64 and arm64,
+  runs a Flutter app. Linux GPU is checked on CI runners, x64 and arm64,
   whose Mesa renderer is renamed past Google's software-GPU check
-  (`tool/prepare_gpu_reference.py --test`); a physical GPU run is pending.
+  (`tool/prepare_gpu_reference.py --test`): Face Landmarker, Object
+  Detector, Image Classifier and Image Segmenter against the pinned wheel's
+  GPU output on the same runner, within the bounds measured there
+  (`test/fixtures/linux_gl/tolerances.json`), and Hand, Pose, Gesture and
+  Face Detector against Google's C API on the same runner [i] [k]. The
+  gallery runs Face Landmarker, Hand Landmarker and Face Detector on that
+  GPU inside a Flutter app. A physical GPU run is pending.
 
 ## Upstream limits
 
@@ -118,12 +122,15 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   maximum rounded up, are recorded with their runs in
   `test/fixtures/macos_metal/tolerances.json`.
 - [i] Face Detector's GPU runs on LiteRT. Up to 1.2.3, Google's Linux and
-  Android libraries shipped without the LiteRT GPU plugin it needs. Google's
-  1.3.0 libraries link LiteRT's GPU accelerator in, but the Linux one builds
-  LiteRT without OpenGL buffer support (`LITERT_HAS_OPENGL_SUPPORT` is 0 off
-  Android), so the first GPU inference fails with UNIMPLEMENTED
-  (`litert_tensor_buffer.h`) on x64 and arm64, and the package offers the
-  CPU on Linux. Android runs it [l].
+  Android libraries shipped without the LiteRT GPU plugin it needs, and the
+  package offered the CPU there. Google's 1.3.0 libraries link LiteRT's GPU
+  accelerator in, and the Linux one (its build of December 2, 2026) gives
+  it OpenGL buffers; its earlier 1.3.0 builds failed the first GPU inference
+  with UNIMPLEMENTED. Google's reference wheel does not run Face Detector on
+  Linux's GPU ("Some ops are not accelerated"), so the tests compare the
+  package with Google's C API on the same runner, within 0.0001 and a pixel
+  (`tool/prepare_gpu_reference.py --c-api-tasks`,
+  `test/linux_c_api_gpu_test.dart`). Android runs it too [l].
 - [k] Since 1.2.3, Google's Linux and Android libraries run part of the
   Hand, Gesture and Pose graphs (the hand detector and the pose landmarks
   model) on LiteRT too, still without the plugin [i] names, so their GPU
@@ -132,8 +139,9 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   offers the CPU there. Google's own 1.2.3 Python wheel also fails on the GPU
   on a Linux runner. Google's 1.2.2 library ran all three on the classic
   TFLite GPU delegate, on Linux (Mesa) and on that phone's GPU, and its 1.1.0
-  wheel ran them on OpenGL ES. Google's 1.3.0 Linux library fails them the
-  way [i] says for Face Detector; Android runs them [l].
+  wheel ran them on OpenGL ES. Google's 1.3.0 Linux library runs them on
+  the GPU again and the tests compare them the way [i] says for Face
+  Detector; Android runs them [l].
 - [l] Google's 1.3.0 Android library links LiteRT's GPU accelerator in
   ("Statically linked GPU accelerator registered"), so Hand, Gesture, Pose
   and Face Detector run on the GPU of arm64 phones again.

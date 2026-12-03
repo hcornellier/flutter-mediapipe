@@ -26,16 +26,33 @@
   emulator's GPU (`-gpu guest`) and CPU against Google's own C API output on
   the same emulator, and that output against the checked-in references in
   `test/fixtures/android_gpu/` (`tool/android_gpu_reference/`).
-- On Linux, every vision task offers the CPU only with MediaPipe 1.3.0, as
-  on Windows. Google's 1.3.0 Linux library runs their GPU inference on
-  LiteRT, which it builds without OpenGL buffer support (kGlBuffer), so the
-  first GPU inference fails with UNIMPLEMENTED (`litert_tensor_buffer.h`)
-  on x64 and arm64. Hand Landmarker, Gesture Recognizer, Pose Landmarker and
-  Face Detector already ran on the CPU there and now give this reason; Face
-  Landmarker, Object Detector, Image Classifier and Image Segmenter lose the
-  Linux GPU they had with 1.2.3 (Image Segmenter's GPU inference moved onto
-  LiteRT in Google's December 1, 2026 builds). Code that checks
-  `supportedDelegates` runs them on the CPU there.
+- On Linux x64 and arm64, eight vision tasks offer the OpenGL ES GPU: Face
+  Landmarker, Object Detector, Image Classifier and Image Segmenter as
+  before, and Hand Landmarker, Gesture Recognizer, Pose Landmarker and Face
+  Detector again. Google's 1.3.0 Linux library (its build of December 2,
+  2026) links LiteRT's GPU accelerator in and gives it the OpenGL buffers
+  these tasks' GPU inference needs; its earlier 1.3.0 builds failed there
+  with UNIMPLEMENTED, and 1.2.3 had no accelerator for the second four.
+  Image Embedder, Holistic Landmarker and Interactive Segmenter keep the
+  CPU on Linux.
+- How Linux's GPU is checked, on GitHub's x64 and arm64 runners, where
+  Mesa's software renderer stands in for a GPU under another name (no
+  physical Linux GPU was tested):
+  - Hand, Gesture, Pose and Face Detector are compared with Google's own C
+    API on the same runner (`tool/prepare_gpu_reference.py --c-api-tasks`,
+    `test/linux_c_api_gpu_test.dart`), since Google's reference wheel does
+    not run them on Linux's GPU. They agree within 0.0001.
+  - Face Landmarker, Object Detector, Image Classifier and Image Segmenter
+    are compared with Google's reference wheel on the same runner, as
+    before. The 1.3.0 library computes them on LiteRT's accelerator in half
+    precision and the wheel on TensorFlow Lite's delegate, so six groups of
+    values differ by more than the suites' defaults; each has a bound
+    measured on both runners, rounded up, in
+    `test/fixtures/linux_gl/tolerances.json` (0.0027 on a classifier score,
+    0.0052 on a detector score, 7 pixels on a box 4143 wide, 0.0041 on a
+    face landmark). Two results near a tie are accepted by rule: another
+    category at a rank whose score agrees within the bound, and another
+    candidate box for the same object. CPU results match exactly.
 - On Apple Silicon Macs, nine vision tasks offer the Metal GPU again: Face
   Detector, Face Landmarker, Hand Landmarker, Gesture Recognizer, Pose
   Landmarker, Image Classifier, Image Embedder, Object Detector and Image

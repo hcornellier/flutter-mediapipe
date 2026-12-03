@@ -110,6 +110,14 @@ candidate wheel), downloading the libraries from the release:
   (not Holistic or Interactive Segmenter); the bounds, each the measured
   maximum rounded up, are in `mediapipe_vision`'s
   `test/fixtures/macos_metal/tolerances.json`.
+- **Linux's GPU on 1.3.0.** Google's 1.3.0 Linux library (its build of
+  December 2, 2026) runs eight vision tasks on OpenGL ES through LiteRT's
+  GPU accelerator, on x64 and arm64: the four that ran there on 1.2.3, and
+  Hand, Gesture, Pose and Face Detector again. On GitHub's runners (Mesa's
+  software renderer, renamed) the first four are within measured bounds of
+  the wheel's GPU output (`test/fixtures/linux_gl/tolerances.json`) and the
+  second four match Google's C API on the same runner. No physical Linux GPU
+  was tested.
 - **Android arm64 emulator** (API 31, CPU): the gallery's `sdk_all_test`
   (32 checks) and its still image test pass. Its logcat still shows the
   usage-logging client's `Failed to get JNIEnv` error.
