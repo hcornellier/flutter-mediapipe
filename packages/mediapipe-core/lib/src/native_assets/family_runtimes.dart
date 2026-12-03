@@ -19,10 +19,10 @@ import '../../native_assets.dart';
 const familyRuntimeAssetName = 'mediapipe.dylib';
 
 /// Google's MediaPipe build that names the mirror release holding the
-/// libraries: the 1.3.0 release build of November 30, 2026.
+/// libraries: the 1.3.0 release build of December 2, 2026.
 const familyRuntimeVersion = '1.3.0';
 
-/// Google's archive of the November 30, 2026 build, where the hooks download
+/// Google's archive of the December 2, 2026 build, where the hooks download
 /// Google's libraries: each one is read from it with HTTP range requests,
 /// without the rest of the archive.
 ///
@@ -62,268 +62,268 @@ final class FamilyRuntime {
 /// Android has 32-bit ARM too, which Flutter's release builds include, though
 /// no task claims it; browsers run Google's JavaScript runtime instead.
 ///
-/// Every file comes from Google's release build of November 30, 2026
+/// Every file comes from Google's release build of December 2, 2026
 /// (MediaPipe 1.3.0), unmodified. iOS has one framework zip for devices and
 /// one for the Simulator.
 const familyRuntimes = <String, Map<String, FamilyRuntime>>{
   'vision': {
     'macos/arm64': FamilyRuntime(
       'vision/darwin_arm64/libmediapipe_tasks_vision.dylib',
-      '79efd3716bd1cf7d9c87cf2f16905d6aef522abab4adc02db4a77c70aa59dca0',
-      29890640,
+      'fd3265481122f4f5b8d216f32ee20b2af9a2203d949312ecad99d4606169386c',
+      30072416,
     ),
     'android/arm64': FamilyRuntime(
       'vision/android_arm64-v8a/libmediapipe_tasks_vision.so',
-      '0cdb8fe64294fae55c34a8163ef99e07b517ed2df993dda69b46d57712ba8424',
-      18992016,
+      '4d1980d93e0a04bd8cdcc3592cafb92d1997d88a300e21b3d696dc15165b6b61',
+      19074704,
     ),
     'android/arm': FamilyRuntime(
       'vision/android_armeabi-v7a/libmediapipe_tasks_vision.so',
-      'c0bd83f6c2f7280f6a476777af95fbb8d3f2bcd0f625e02c1a824fce70071498',
-      13679080,
+      '9c95d76fc58c40fd97ab0cd2217e3557cc234dd381fe77c072d5167437353660',
+      13765544,
     ),
     'android/x64': FamilyRuntime(
       'vision/android_x86_64/libmediapipe_tasks_vision.so',
-      '311d458224908fad2621548ecab7129d7adf407cfdb478fd1374eadb3f053e62',
-      23318416,
+      '6ff5fa23e14909bd12c20358595b885e0c50ce449d02ccbc4684608e789d9109',
+      23401104,
     ),
     'ios/arm64': FamilyRuntime(
       'vision/ios_arm64/MediaPipeTasksVisionC.framework.zip',
-      'eca59bdb6f7e72aafc3412b0f3e673700a23fe16d39591990591df19accee874',
-      9230806,
+      '0e5358ef16357b6b3508ad9293583fdfd5bf1d511742a98af09d315ae70ec59f',
+      9300428,
     ),
     'ios-simulator/arm64': FamilyRuntime(
       'vision/ios_simulator/MediaPipeTasksVisionC.framework.zip',
-      '0e5a23d1f526dc54d61f44ebe14a317801cedc6aa0257a12a435c09379ac169c',
-      19971718,
+      '90389031db63c87c3bab44f8c796382892f9a26fdcefd8613650f9b550624102',
+      20113805,
     ),
     'linux/x64': FamilyRuntime(
       'vision/linux_x86_64/libmediapipe_tasks_vision.so',
-      '967560c506a28acd20446f19037ffed9609159108b83f9a1c53d32812ce05a7e',
-      41043552,
+      '6dcafdbbc493984c7873f8c6bf8a0664bb1a16c37be01776c371c814a9e72f0e',
+      41258816,
     ),
     'linux/arm64': FamilyRuntime(
       'vision/linux_arm64/libmediapipe_tasks_vision.so',
-      '4bcf4ce1f1385e0cd2908b2bed8b805c57166908a9b13e3228fb656cf6bee893',
-      36967432,
+      '0829dd3abdc0762d45aba16629ab9f18862eef6e5050baa052900183266b6c5d',
+      37171384,
     ),
     'windows/x64': FamilyRuntime(
       'vision/windows_x86_64/mediapipe_tasks_vision.dll',
-      'edaa8f66264e4602b5dd384942f00b55efdf1c0410f43eef7eb132edfafde03b',
-      29902848,
+      '7f348f7c8a7b202bf990767e4be7ef09896f9fb01fd9776706866fc83c22884d',
+      29997568,
     ),
     'windows/arm64': FamilyRuntime(
       'vision/windows_arm64/mediapipe_tasks_vision.dll',
-      '29893e0957666fec978521d9fd8f80be837dde8f78160bfefc1955fa4233dc5e',
-      23045632,
+      '260f19b6c4a9ba85b89068f29d83176e15d632b2931d96a4aeb651125346410e',
+      23133184,
     ),
   },
   'text': {
     'macos/arm64': FamilyRuntime(
       'text/darwin_arm64/libmediapipe_tasks_text.dylib',
-      '5750619039c25dc367c0fb70da6ff8a90f86bacfc6460be32376d41597ec203f',
-      28362112,
+      '1546ff7e6485f3dae09ae9f5142220548ad98d164f8dca55f4becc37f98d5060',
+      28510832,
     ),
     'android/arm64': FamilyRuntime(
       'text/android_arm64-v8a/libmediapipe_tasks_text.so',
-      '0fc0888cd4023f85a0ecec625751b7025131765b48db9940e8eb434ece3a7e69',
-      18006736,
+      '88cc346838533fc9beddd754bcdc567e4f810f70366733a555cbe81f1f4769e1',
+      18023824,
     ),
     'android/arm': FamilyRuntime(
       'text/android_armeabi-v7a/libmediapipe_tasks_text.so',
-      '5f788e94ed089d41566968677949bc8d98f71bb9258dc0d8d8ec1c680d071dc5',
-      12599784,
+      'fa6c7bd05cfc690e05309d32b684c333efb4b751556300655ecaaf6f02ba0a81',
+      12625384,
     ),
     'android/x64': FamilyRuntime(
       'text/android_x86_64/libmediapipe_tasks_text.so',
-      '70876d4e88142c96935949b8c4dc085cb127a38e56ff5d5855eb63dfcf403ad7',
-      21935312,
+      'be054968744e76b6ecc68b41da32c4fa7f6e4c7094622604b4ad0610bab0c542',
+      21985360,
     ),
     'ios/arm64': FamilyRuntime(
       'text/ios_arm64/MediaPipeTasksTextC.framework.zip',
-      '75686a2d0cc065c323f6570849868c95a515501016bd88b36aafaf2d75243686',
-      8899961,
+      '027f5b433f078a0fd31c2817dc3210ad21557fcb54dd9d2cc599a16573b859bb',
+      9117158,
     ),
     'ios-simulator/arm64': FamilyRuntime(
       'text/ios_simulator/MediaPipeTasksTextC.framework.zip',
-      'bcbf9d1f78d60784e49030bac8bdd361403f052880258787b312f794383768f1',
-      18966398,
+      '5011637f7f1d1ed38cebdbb208fd34774288e7f88598bbade6a6ba2157429ead',
+      19080380,
     ),
     'linux/x64': FamilyRuntime(
       'text/linux_x86_64/libmediapipe_tasks_text.so',
-      'b092e42d45b003713056e778f53e452097919444b66e785cf4121637c18f1054',
-      42815248,
+      '5209127b74ede22e04fe867fb362f87a5ef9d837a7ae5486294bbc462ab458bf',
+      42902512,
     ),
     'linux/arm64': FamilyRuntime(
       'text/linux_arm64/libmediapipe_tasks_text.so',
-      'cb50f4dc3c73bc1def059e873d041519d2df84f2e803789015ca5d8bf47aef67',
-      39043824,
+      '36ad5fc4efcecc3da4173a5250b88cb5906f172a18d0bfae72dd690568b4d04a',
+      39137512,
     ),
     'windows/x64': FamilyRuntime(
       'text/windows_x86_64/mediapipe_tasks_text.dll',
-      'ebe967ed9a4dd0a1934d90d8908c48bd61e52ed1cd69eb84b2f528dd75964e23',
-      31097856,
+      '7fd49224f03742e53d4fcde6bfa10e5eca082969557f2864046cf498a00c49db',
+      31133184,
     ),
     'windows/arm64': FamilyRuntime(
       'text/windows_arm64/mediapipe_tasks_text.dll',
-      '4be427dcae68579bdedf770628a6cbe61faa75ce94720ebcbc2a3b877db44e64',
-      24754688,
+      '954f92090fa6f1344707595444c4a6bb2042b3f9e3c618add543d2c130346e12',
+      24796160,
     ),
   },
   'audio': {
     'macos/arm64': FamilyRuntime(
       'audio/darwin_arm64/libmediapipe_tasks_audio.dylib',
-      'f59bcc705c1a2ff07747aae71372d68e2cebfb504dfb43093c51e91accdda513',
-      27104960,
+      'aca6eaeda2973e50410b7cedb6fe76bcd03c98d97d842c275b21ed955dd7e240',
+      27320016,
     ),
     'android/arm64': FamilyRuntime(
       'audio/android_arm64-v8a/libmediapipe_tasks_audio.so',
-      '16ce3d317d2907abc4395adc55fd48ba614c1966fd7fa18ffaa14ede7d84c70e',
-      17467856,
+      'ebb42f0aad737466c08dc9e1ecac756076428f6d9da94ac43c627574abc74301',
+      17583952,
     ),
     'android/arm': FamilyRuntime(
       'audio/android_armeabi-v7a/libmediapipe_tasks_audio.so',
-      'f31595271e5cddbd0983ed5ca7c3ae26834909d7f82e30e69cfd2f742f2dba3d',
-      12337064,
+      'cfb7758baf0e6498393e3e5cd0c0d33bfae3482fc73e709d7ef5e7f83f88af30',
+      12436456,
     ),
     'android/x64': FamilyRuntime(
       'audio/android_x86_64/libmediapipe_tasks_audio.so',
-      '2cd713cb134b7a31aa6175af06b9a37cf2c204b939aa9c71bf601585c146952c',
-      21438096,
+      '88fbf15649833afb2e13b80af66a7e7910cf05b198aa78127d9ee2b45ed87581',
+      21586960,
     ),
     'ios/arm64': FamilyRuntime(
       'audio/ios_arm64/MediaPipeTasksAudioC.framework.zip',
-      '0b50f5468a8df15329d20380524f2e8a81cf536e270b6e1dc3a661541043c45b',
-      9055512,
+      '92f94cf0b775dab3b9ba4a8ab2099fbe2a0dbc55525518fa21cd6f5ab8003ce2',
+      9295933,
     ),
     'ios-simulator/arm64': FamilyRuntime(
       'audio/ios_simulator/MediaPipeTasksAudioC.framework.zip',
-      'e52d9e4b99ecb5debdd5ce780d13b30235bc3c89a53bca4cea74e8ee24cc21da',
-      19364079,
+      'd87c9343c6f2ce90524dbc86a94b747a37ebf0c10520a595ff7c3abe4db8085d',
+      19522285,
     ),
     'linux/x64': FamilyRuntime(
       'audio/linux_x86_64/libmediapipe_tasks_audio.so',
-      '689d62ec910e6ff72a580e482b3b93a109dd4fc68cf1c4175c8dca904542aceb',
-      44289520,
+      '10d0d8c0e1d232e7c2162389499531b4a3450f16ff42e4e350e4a616d28dd459',
+      44542512,
     ),
     'linux/arm64': FamilyRuntime(
       'audio/linux_arm64/libmediapipe_tasks_audio.so',
-      '38247a70d1c5b2b1bff8c62acd68138c4f429496cce223ba4da3111383594992',
-      40394296,
+      '80d383713e491d8544875192d8950d58b27c39f5294dfa5fa70f7d1aa2b2d8e6',
+      40630408,
     ),
     'windows/x64': FamilyRuntime(
       'audio/windows_x86_64/mediapipe_tasks_audio.dll',
-      'a771f7508e2427e8e9e65bbe6185098effc1b8d49a7359a8767577eb619a8ffc',
-      53260288,
+      '87dae6edb8bf502022251ea6a83034bb7cb46b069ff1801199170811d24f3170',
+      53617664,
     ),
     'windows/arm64': FamilyRuntime(
       'audio/windows_arm64/mediapipe_tasks_audio.dll',
-      '96ac52bd409224eb455e78cbdf1d09b0147df0c277722b77d7a643c9a67aa7b1',
-      42670592,
+      '164c61561341d26fa184feede594122817a3c60454791e14eda4a3da68971bce',
+      42962432,
     ),
   },
   'retrieval': {
     'macos/arm64': FamilyRuntime(
       'retrieval/darwin_arm64/libmediapipe_tasks_retrieval.dylib',
-      'e066f3d430704566ae4ac7fc3b49ff4ed16de52a615e1b62ac8fc289de7d4221',
-      27877792,
+      'cf397b52b8015ecf74e2c5148e3833b7d1e6b74a088533cd7c451eff93f782f1',
+      28076064,
     ),
     'android/arm64': FamilyRuntime(
       'retrieval/android_arm64-v8a/libmediapipe_tasks_retrieval.so',
-      'bf0ce181f1880e8ce6231fd1cb9cd8b0e0aa8da660315086db2e439ab5a9dd26',
-      17521552,
+      '3518319c273dada9e516e0ef5b230e85b9a10ff4cee803f4d90c539be7b4d4df',
+      17604112,
     ),
     'android/arm': FamilyRuntime(
       'retrieval/android_armeabi-v7a/libmediapipe_tasks_retrieval.so',
-      'cc7e4e76fe7570389084f84a52b698232bcd1461ab70c5ac6335203e3bfe6da4',
-      12528104,
+      '8106660368d95e81f04cbcb28981a515068807465e451be41c66b2499eb1f111',
+      12614440,
     ),
     'android/x64': FamilyRuntime(
       'retrieval/android_x86_64/libmediapipe_tasks_retrieval.so',
-      '4f3342fda7967a7ab734e565bb3cd99beafde1a0ae67b004039245f795547425',
-      21705104,
+      '69a003358c1516f2455388cb4738765c23f4238fa65bb19103c5af8ed6aaf35d',
+      21804048,
     ),
     'ios/arm64': FamilyRuntime(
       'retrieval/ios_arm64/MediaPipeTasksRetrievalC.framework.zip',
-      'b6030a4062a86aa8df42170b99f6b9732904fa5e67d5443a06e480147dd7fb11',
-      8724098,
+      'f2d046ed47ed549653b5560b44a75a26ae69dd9ac5b581e713982fb959f842a3',
+      8790608,
     ),
     'ios-simulator/arm64': FamilyRuntime(
       'retrieval/ios_simulator/MediaPipeTasksRetrievalC.framework.zip',
-      '465e96f7b42b227f8d748f2073c69ab9fd9949e0cf003f8a342affa1646caefc',
-      18927168,
+      '53f18dfe085cfbe0117d7e4d9a4d839b5e783bd91a913709e2b3028f3256a196',
+      19066799,
     ),
     'linux/x64': FamilyRuntime(
       'retrieval/linux_x86_64/libmediapipe_tasks_retrieval.so',
-      'be29d720c68db6ed6f781c1d651b2b2ef5823a42f309aabad2bb7ba3c66903df',
-      33473424,
+      '28c7eec6b37711087316e1361db210a6b74b41d3ce016e71887d46d42b76d30f',
+      33548272,
     ),
     'linux/arm64': FamilyRuntime(
       'retrieval/linux_arm64/libmediapipe_tasks_retrieval.so',
-      '5b1153c94028754593bb250ba3be39fe6370bf8a626a6026ddf4b36d5d5c4c10',
-      30056608,
+      '6de3908517982c5ca5f19646773265930152b0d1a2a8939543d56692f2510da5',
+      30135960,
     ),
     'windows/x64': FamilyRuntime(
       'retrieval/windows_x86_64/mediapipe_tasks_retrieval.dll',
-      '693bb091206cf55cd4bc62da393a572f89aeec8cbce8c52d563a4cda5614522b',
-      27891200,
+      'c5214b1800949bdcb91ec01a75c2169fe7650b0b4cde1494d035c3d625ab28b9',
+      27982336,
     ),
     'windows/arm64': FamilyRuntime(
       'retrieval/windows_arm64/mediapipe_tasks_retrieval.dll',
-      '191e1e2d55623ebe17376eb18df9a4e480a792869a6b4388ce7492cd2d1fcb56',
-      21418496,
+      'ed6906524b943906d0aef9d342e9433c6871e5f7dda361b556ae98c61ea43f4a',
+      21501440,
     ),
   },
   'decision': {
     'macos/arm64': FamilyRuntime(
       'decision/darwin_arm64/libmediapipe_tasks_decision.dylib',
-      '69d39afba09c0cf50acf82a57472460e1b972e27d19ee90746856feac15b6502',
-      14066032,
+      '5188a114bd52a189402e2701acc593ed0556e77051ce2b007ed231df937866a7',
+      14132080,
     ),
     'android/arm64': FamilyRuntime(
       'decision/android_arm64-v8a/libmediapipe_tasks_decision.so',
-      '93b30d26bfbb5423fe5cd8585fd5c5080d7403b82f2a749f71e06ba7d7266604',
-      13466832,
+      'c986be9b3a29eb2b016cb49480270dc940b1c8f9b8a3113cf9e1cc29b47b344a',
+      13565904,
     ),
     'android/arm': FamilyRuntime(
       'decision/android_armeabi-v7a/libmediapipe_tasks_decision.so',
-      'b10053cb926735d7822815750a7d2185b5aba925b8eab4d9eb6abb334c80b2da',
-      9487272,
+      'fe6f2282f00e7fa411eed5d17cc69cf644c30a02a6da25a7af12d331b5421c62',
+      9573608,
     ),
     'android/x64': FamilyRuntime(
       'decision/android_x86_64/libmediapipe_tasks_decision.so',
-      'b23e767729a9257085288a82253b12b1ae01f16a563a8b4bf5a869231a872806',
-      16917584,
+      '60b64195eff76b87c66f185f5e563ecb80e55a145d4cc7f855c63b18303cc235',
+      17033040,
     ),
     'ios/arm64': FamilyRuntime(
       'decision/ios_arm64/MediaPipeTasksDecisionC.framework.zip',
-      '673fb7154e259d111c833d07d928dd736fc0a719ee0974addcadeb0e6063c955',
-      6581797,
+      '4ec033f70af1e12e851a24ba1ae01efeb9d166d581f3a5652fe874b7eee3bfa1',
+      6648995,
     ),
     'ios-simulator/arm64': FamilyRuntime(
       'decision/ios_simulator/MediaPipeTasksDecisionC.framework.zip',
-      '6ad7e3f5d1794541c4f670d3858d28548fd752d8867aba39617fe2a43abe7811',
-      14268223,
+      '0f9a6c033d46154d8c35e41a396b3c6acc8c587c6c79f639ddfa0d79eda13f9d',
+      14409244,
     ),
     'linux/x64': FamilyRuntime(
       'decision/linux_x86_64/libmediapipe_tasks_decision.so',
-      '7365542c83ee23f13d84655f48af920a431284a8e68538953f7be8348493a5a6',
-      37917744,
+      '46b567698800e0afcdf16b8abcc1a5fc25de2efd4e02548a375e0c2205ec9af9',
+      38162256,
     ),
     'linux/arm64': FamilyRuntime(
       'decision/linux_arm64/libmediapipe_tasks_decision.so',
-      'be988befea52c942acf3d9c35f3397034af470ddddb56ee33afc7e769ac0b8b1',
-      34195408,
+      '004ad01ac5a4a0f69f72a2470d2f216996a3c4fa721e25b7fe3c189303f962bd',
+      34424000,
     ),
     'windows/x64': FamilyRuntime(
       'decision/windows_x86_64/mediapipe_tasks_decision.dll',
-      '15df9ea94a88e5c8a4fb7c50360f6f3734c74f7b8d0c59bfe9264b0c22123579',
-      43658240,
+      '39bc98190e0c04217e3030a6885acd9e680a5c079459f39744d47853be10db26',
+      43981312,
     ),
     'windows/arm64': FamilyRuntime(
       'decision/windows_arm64/mediapipe_tasks_decision.dll',
-      '3db1357f628aec97b6c5e0c36b101a409f8f8a789a28ee8559a8fb459b511f91',
-      34714112,
+      'fdeab928c629f5323b2336cf3a7d86f869297d9f181e1b417b9aeb27e9ed0f99',
+      34980864,
     ),
   },
 };
