@@ -266,8 +266,6 @@ void main() {
 /// Why the GPU comparisons cannot run on this host, or null when they can.
 final _gpuSkip = Platform.isMacOS
     ? null
-    : Platform.isLinux
-    ? linuxLiteRtGpuSkip
     : Platform.environment['MEDIAPIPE_GPU_REFERENCE_DIR'] == null
     ? 'GPU image tasks compare with same-host official GPU outputs '
           '(MEDIAPIPE_GPU_REFERENCE_DIR).'

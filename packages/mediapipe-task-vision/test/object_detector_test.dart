@@ -21,8 +21,6 @@ void main() {
           ? cpuReferenceSkipReason
           : delegate == Delegate.gpu && Platform.isMacOS
           ? null
-          : delegate == Delegate.gpu && Platform.isLinux
-          ? linuxLiteRtGpuSkip
           : delegate == Delegate.gpu &&
                 !(Platform.isLinux &&
                     Platform.environment['MEDIAPIPE_GPU_REFERENCE_DIR'] != null)
