@@ -260,10 +260,9 @@ jobs:
           MEDIAPIPE_EXPECT_GPU_REFUSAL: '1'
           EGL_PLATFORM: surfaceless
         run: dart test test/face_landmarker_test.dart --name 'a refused GPU is reported' --reporter expanded
-      # Face only: Hand Landmarker offers the CPU only on Linux since 1.2.3.
-      - name: Prepare the Linux gallery with the face task
+      - name: Prepare the Linux gallery with the face and hand tasks
         run: |
-          dart run tool/gallery_builder/bin/prepare_gallery.dart --target linux/x64 --tasks face_landmarker
+          dart run tool/gallery_builder/bin/prepare_gallery.dart --target linux/x64 --tasks face_landmarker,hand_landmarker,face_detector
           cd gallery && flutter pub get
       # The gallery runs under Xvfb with EGL's default platform, as on a
       # desktop: Flutter renders with OpenGL while MediaPipe's GPU task runs
@@ -277,6 +276,21 @@ jobs:
             integration_test/desktop_gpu_camera_test.dart \
             --dart-define=GALLERY_LIVE_TASK=face \
             --dart-define=GALLERY_GPU_EXPECT=works --reporter expanded
+      # Hand Landmarker and Face Detector offer Linux's GPU again with
+      # MediaPipe 1.3.0: the hand demo next to Flutter's own rendering, and
+      # each Face Detector model the gallery offers on each delegate.
+      - name: Gallery Hand Landmarker and Face Detector on the GPU (renamed renderer)
+        working-directory: gallery
+        env:
+          force_gl_renderer: Mesa software rasterizer, renamed for a MediaPipe CI test
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" flutter test -d linux \
+            integration_test/desktop_gpu_camera_test.dart \
+            --dart-define=GALLERY_LIVE_TASK=hand \
+            --dart-define=GALLERY_GPU_EXPECT=works --reporter expanded
+          xvfb-run -a -s "-screen 0 1600x1000x24" flutter test -d linux \
+            integration_test/task_models_test.dart \
+            --dart-define=SDK_GPU=required --reporter expanded
       - name: Gallery falls back to CPU visibly when the GPU is refused
         working-directory: gallery
         run: |
@@ -354,9 +368,9 @@ jobs:
           MEDIAPIPE_EXPECT_GPU_REFUSAL: '1'
           EGL_PLATFORM: surfaceless
         run: dart test test/face_landmarker_test.dart --name 'a refused GPU is reported' --reporter expanded
-      - name: Prepare the Linux arm64 gallery with the face task
+      - name: Prepare the Linux arm64 gallery with the face and hand tasks
         run: |
-          dart run tool/gallery_builder/bin/prepare_gallery.dart --target linux/arm64 --tasks face_landmarker
+          dart run tool/gallery_builder/bin/prepare_gallery.dart --target linux/arm64 --tasks face_landmarker,hand_landmarker,face_detector
           cd gallery && flutter pub get
       - name: Gallery GPU inside the running Flutter app (renamed renderer)
         working-directory: gallery
@@ -367,6 +381,21 @@ jobs:
             integration_test/desktop_gpu_camera_test.dart \
             --dart-define=GALLERY_LIVE_TASK=face \
             --dart-define=GALLERY_GPU_EXPECT=works --reporter expanded
+      # Hand Landmarker and Face Detector offer Linux's GPU again with
+      # MediaPipe 1.3.0: the hand demo next to Flutter's own rendering, and
+      # each Face Detector model the gallery offers on each delegate.
+      - name: Gallery Hand Landmarker and Face Detector on the GPU (renamed renderer)
+        working-directory: gallery
+        env:
+          force_gl_renderer: Mesa software rasterizer, renamed for a MediaPipe CI test
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" flutter test -d linux \
+            integration_test/desktop_gpu_camera_test.dart \
+            --dart-define=GALLERY_LIVE_TASK=hand \
+            --dart-define=GALLERY_GPU_EXPECT=works --reporter expanded
+          xvfb-run -a -s "-screen 0 1600x1000x24" flutter test -d linux \
+            integration_test/task_models_test.dart \
+            --dart-define=SDK_GPU=required --reporter expanded
       - name: Gallery falls back to CPU visibly when the GPU is refused
         working-directory: gallery
         run: |

@@ -260,7 +260,12 @@ void _expectMatches(
       group,
       tolerance,
     );
-    expect(measured, closeTo(official, bound), reason: at);
+    expect(
+      measured,
+      closeTo(official, bound),
+      reason:
+          '$at; returned ${[for (final d in result.detections) '${d.categories.first.categoryName} ${d.categories.first.score} ${d.boundingBox.left},${d.boundingBox.top},${d.boundingBox.width},${d.boundingBox.height}']}',
+    );
   }
 
   expect(result.imageWidth, expected['width']);

@@ -10,8 +10,7 @@ import 'package:mediapipe_vision/mediapipe_vision.dart';
 import 'support/scripted_camera.dart';
 
 // Face Landmarker runs on the CPU and the GPU on an Android phone, which the
-// Stats card's switch needs. Desktops offer its CPU only on 1.3.0: Google's
-// Linux library builds LiteRT without OpenGL buffer support.
+// Stats card's switch needs.
 const _platform = TaskPlatform(
   operatingSystem: 'android',
   architecture: 'arm64',
