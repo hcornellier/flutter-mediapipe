@@ -29,8 +29,9 @@ void main() {
           version: version,
         );
     const both = {Delegate.cpu, Delegate.gpu};
-    // Google's Linux library since 1.2.3 needs a LiteRT GPU plugin it does
-    // not ship for the palm detector; its Windows library has no GPU.
+    // Google's 1.3.0 Linux library builds LiteRT without the OpenGL buffers
+    // the palm detector's GPU inference needs; its Windows library has no
+    // GPU.
     expect(
       handLandmarkerCapabilitiesForPlatform(
         platform('linux', 'x64'),
@@ -43,13 +44,12 @@ void main() {
       ).supportedDelegates,
       {Delegate.cpu},
     );
-    // macOS 14 and iOS 15 or later, where Google's vision library runs; macOS
-    // on the CPU only for now.
+    // macOS 14 and iOS 15 or later, where Google's vision library runs.
     expect(
       handLandmarkerCapabilitiesForPlatform(
         platform('macos', 'arm64', '14.0'),
       ).supportedDelegates,
-      {Delegate.cpu},
+      both,
     );
     expect(
       handLandmarkerCapabilitiesForPlatform(
@@ -62,14 +62,14 @@ void main() {
     );
     expect(ios.supportedDelegates, both);
     expect(ios.runtimeVersion, '1.2.3');
-    // Android runs Google's vision library on the CPU: since 1.2.3 it needs
-    // the same LiteRT GPU plugin for the palm detector on arm64 phones, and
-    // the x86_64 emulator images have no GPU path.
+    // Since 1.3.0, Google's Android library runs the palm detector on its
+    // linked-in LiteRT GPU accelerator on arm64 phones; the x86_64 emulator
+    // images have no GPU path.
     expect(
       handLandmarkerCapabilitiesForPlatform(
         platform('android', 'arm64'),
       ).supportedDelegates,
-      {Delegate.cpu},
+      both,
     );
     final emulator = handLandmarkerCapabilitiesForPlatform(
       platform('android', 'x64'),
@@ -107,10 +107,10 @@ void main() {
     );
   });
 
-  test('macOS offers the CPU only, with the reason', () {
-    // Google's library since 1.1.1 gives different Metal results from its
-    // 1.1.0 wheel, so every task that ran on Metal reports the withdrawal;
-    // Holistic and MagicTouch keep their own, older reasons.
+  test('macOS offers Metal again on 1.3.0, but not Holistic or MagicTouch', () {
+    // Google's 1.1.1 to 1.2.3 libraries gave wrong Metal results; 1.3.0
+    // matches Google's own GPU output again, so every task that ran on Metal
+    // offers it. Holistic and MagicTouch keep their own reasons.
     const mac = TaskPlatform(
       operatingSystem: 'macos',
       architecture: 'arm64',
@@ -127,18 +127,17 @@ void main() {
       imageSegmenterCapabilitiesForPlatform,
       objectDetectorCapabilitiesForPlatform,
     ]) {
-      final result = claim(mac);
-      expect(result.supportedDelegates, {Delegate.cpu});
-      expect(
-        result.unavailableReasons[Delegate.gpu],
-        contains('different results on Metal'),
-      );
+      expect(claim(mac).supportedDelegates, {Delegate.cpu, Delegate.gpu});
     }
     expect(
       holisticLandmarkerCapabilitiesForPlatform(
         mac,
       ).unavailableReasons[Delegate.gpu],
       contains('face blendshapes model'),
+    );
+    expect(
+      interactiveSegmenterCapabilitiesForPlatform(mac).supportedDelegates,
+      {Delegate.cpu},
     );
     expect(objectDetectorCapabilitiesForPlatform(mac).runtimeVersion, '1.2.3');
   });
@@ -279,10 +278,10 @@ void main() {
       architecture: 'arm64',
       version: '15.0',
     );
-    // macOS offers no GPU for now.
+    // macOS runs every task but Holistic on Metal.
     for (final (claim, onLinux) in [
-      // Google's 1.2.3 Linux library lacks the LiteRT GPU plugin their hand
-      // detector and pose landmarks model now need.
+      // Google's 1.3.0 Linux library builds LiteRT without the OpenGL
+      // buffers their hand detector and pose landmarks model need.
       (handLandmarkerCapabilitiesForPlatform, false),
       (poseLandmarkerCapabilitiesForPlatform, false),
       (gestureRecognizerCapabilitiesForPlatform, false),
@@ -292,13 +291,16 @@ void main() {
       (imageEmbedderCapabilitiesForPlatform, false),
       // Neither runtime opens Holistic's blendshapes model on GPU.
       (holisticLandmarkerCapabilitiesForPlatform, false),
-      // Google's Linux library lacks Face Detector's LiteRT GPU plugin.
+      // The same for Face Detector's model.
       (faceDetectorCapabilitiesForPlatform, false),
       (faceLandmarkerCapabilitiesForPlatform, true),
     ]) {
       expect(claim(linux).supportedDelegates.contains(Delegate.gpu), onLinux);
       expect(claim(windows).supportedDelegates, isNot(contains(Delegate.gpu)));
-      expect(claim(macos).supportedDelegates, {Delegate.cpu});
+      expect(
+        claim(macos).supportedDelegates.contains(Delegate.gpu),
+        claim != holisticLandmarkerCapabilitiesForPlatform,
+      );
     }
     expect(
       holisticLandmarkerCapabilitiesForPlatform(
@@ -310,7 +312,7 @@ void main() {
       faceDetectorCapabilitiesForPlatform(
         linux,
       ).unavailableReasons[Delegate.gpu],
-      allOf(contains('LiteRT GPU plugin'), isNot(contains('Linux x64'))),
+      allOf(contains('OpenGL buffer'), isNot(contains('Linux x64'))),
     );
     for (final claim in [
       handLandmarkerCapabilitiesForPlatform,
@@ -320,7 +322,8 @@ void main() {
       expect(
         claim(linux).unavailableReasons[Delegate.gpu],
         allOf(
-          contains('libLiteRtGpuAccelerator.so'),
+          contains('without OpenGL buffer support'),
+          contains('UNIMPLEMENTED'),
           isNot(contains('Linux x64')),
         ),
       );
@@ -393,18 +396,10 @@ void main() {
       'image segmenter': imageSegmenterCapabilitiesForPlatform,
       'object detector': objectDetectorCapabilitiesForPlatform,
     };
-    // Withdrawn on every Android GPU, phones included: Google's library lacks
-    // the LiteRT GPU plugin Face Detector's GPU and, since 1.2.3, the Hand,
-    // Gesture and Pose graphs need, cannot open Holistic's face blendshapes
-    // model on the GPU, and aborts reading Image Segmenter's GPU mask.
-    const phoneCpuOnly = {
-      'face detector',
-      'hand landmarker',
-      'pose landmarker',
-      'gesture recognizer',
-      'holistic landmarker',
-      'image segmenter',
-    };
+    // Withdrawn on every Android GPU, phones included: Google's library
+    // cannot open Holistic's face blendshapes model on the GPU, and aborts
+    // reading Image Segmenter's GPU mask.
+    const phoneCpuOnly = {'holistic landmarker', 'image segmenter'};
     for (final MapEntry(key: name, value: claim) in every.entries) {
       final capabilities = claim(emulator);
       expect(capabilities.supportedDelegates, {Delegate.cpu}, reason: name);
@@ -426,11 +421,11 @@ void main() {
   });
 
   test("Android phones offer the CPU only where Google's GPU graph fails", () {
-    // Google's Android library lacks the LiteRT GPU plugin Face Detector's GPU
-    // needs, and since 1.2.3 the Hand, Gesture and Pose graphs too (a Pixel
-    // 8a fails to open their GPU graphs), and cannot open Holistic's face
-    // blendshapes model on the GPU. Face Landmarker and the other tasks keep
-    // the GPU.
+    // Google's Android library cannot open Holistic's face blendshapes model
+    // on the GPU. Since 1.3.0 it links LiteRT's GPU accelerator in, which
+    // Face Detector's GPU and the Hand, Gesture and Pose graphs need (up to
+    // 1.2.3 it looked for a plugin it did not ship), so they keep the GPU
+    // with Face Landmarker and the other tasks.
     for (final gpu in [
       'Mali-G715 (ARM)',
       'Adreno (TM) 750 (Qualcomm)',
@@ -443,13 +438,6 @@ void main() {
         gpu: gpu,
       );
       for (final (claim, gap) in [
-        (faceDetectorCapabilitiesForPlatform, 'LiteRT GPU plugin'),
-        (handLandmarkerCapabilitiesForPlatform, 'libLiteRtGpuAccelerator.so'),
-        (poseLandmarkerCapabilitiesForPlatform, 'libLiteRtGpuAccelerator.so'),
-        (
-          gestureRecognizerCapabilitiesForPlatform,
-          'libLiteRtGpuAccelerator.so',
-        ),
         (holisticLandmarkerCapabilitiesForPlatform, 'face blendshapes model'),
       ]) {
         final capabilities = claim(phone);
@@ -460,29 +448,32 @@ void main() {
           reason: gpu,
         );
       }
-      expect(faceLandmarkerCapabilitiesForPlatform(phone).supportedDelegates, {
-        Delegate.cpu,
-        Delegate.gpu,
-      }, reason: gpu);
+      for (final claim in [
+        faceLandmarkerCapabilitiesForPlatform,
+        faceDetectorCapabilitiesForPlatform,
+        handLandmarkerCapabilitiesForPlatform,
+        poseLandmarkerCapabilitiesForPlatform,
+        gestureRecognizerCapabilitiesForPlatform,
+      ]) {
+        expect(claim(phone).supportedDelegates, {
+          Delegate.cpu,
+          Delegate.gpu,
+        }, reason: gpu);
+      }
     }
-    // The table names neither Android target for their GPU anywhere.
+    // Holistic's table names no Android target for its GPU anywhere.
     const macos = TaskPlatform(
       operatingSystem: 'macos',
       architecture: 'arm64',
       version: '15.0',
     );
-    for (final claim in [
-      faceDetectorCapabilitiesForPlatform,
-      handLandmarkerCapabilitiesForPlatform,
-      poseLandmarkerCapabilitiesForPlatform,
-      gestureRecognizerCapabilitiesForPlatform,
-      holisticLandmarkerCapabilitiesForPlatform,
-    ]) {
-      expect(
-        claim(macos).unavailableReasons[Delegate.gpu] ?? '',
-        isNot(contains('Android,')),
-      );
-    }
+    expect(
+      holisticLandmarkerCapabilitiesForPlatform(
+            macos,
+          ).unavailableReasons[Delegate.gpu] ??
+          '',
+      isNot(contains('Android,')),
+    );
   });
 
   test('the iOS Simulator offers the CPU only', () {
