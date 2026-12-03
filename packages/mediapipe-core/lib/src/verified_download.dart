@@ -16,14 +16,13 @@ import 'download_asset.dart';
 @visibleForTesting
 Future<void> Function(Duration delay) retryWait = Future<void>.delayed;
 
-/// How long the last URL keeps being retried when the
-/// `MEDIAPIPE_DOWNLOAD_PATIENCE` environment variable gives a number of
-/// seconds, through an outage and through a rate limit (HTTP 429) alike.
-/// Null, without the variable, keeps 75 seconds for an outage and three
-/// attempts for a rate limit. Tests replace it.
+/// How long the last URL keeps being retried while its host answers HTTP
+/// 429, when the `MEDIAPIPE_RATE_LIMIT_PATIENCE` environment variable gives a
+/// number of seconds. Null, without the variable, keeps a rate limit's three
+/// attempts. Tests replace it.
 @visibleForTesting
-Duration? downloadPatience = switch (int.tryParse(
-  Platform.environment['MEDIAPIPE_DOWNLOAD_PATIENCE'] ?? '',
+Duration? rateLimitPatience = switch (int.tryParse(
+  Platform.environment['MEDIAPIPE_RATE_LIMIT_PATIENCE'] ?? '',
 )) {
   final seconds? when seconds > 0 => Duration(seconds: seconds),
   _ => null,
@@ -40,10 +39,10 @@ Duration? downloadPatience = switch (int.tryParse(
 /// dropped download resumes where it stopped. At the last URL, a failed lookup
 /// or a lost connection keeps being retried for 75 seconds from the first
 /// failure, so a short network outage passes and having no network at all
-/// fails only after that long. The `MEDIAPIPE_DOWNLOAD_PATIENCE` environment
-/// variable, in seconds, replaces the 75 and also keeps retrying a host that
-/// answers HTTP 429 for that long: a CI run's shared address can stay rate
-/// limited for minutes.
+/// fails only after that long. The `MEDIAPIPE_RATE_LIMIT_PATIENCE`
+/// environment variable, in seconds, keeps retrying the last URL for that
+/// long while its host answers HTTP 429: a CI run's shared address can stay
+/// rate limited for minutes.
 Future<File> downloadVerified(
   DownloadAsset asset,
   File destination, {
@@ -77,7 +76,7 @@ Future<File> downloadVerified(
     for (final location in locations) {
       // A location further on may answer now, so only the last one waits.
       connection.patience = location == locations.last
-          ? downloadPatience ?? _outagePatience
+          ? _outagePatience
           : Duration.zero;
       final temporary = await destination.parent.createTemp('.download-');
       final partial = File.fromUri(temporary.uri.resolve('asset'));
@@ -130,7 +129,7 @@ final class _Retry implements Exception {
   final Duration? after;
 
   /// Whether the host answered HTTP 429, which passes once its limit's
-  /// window does. It is waited out only when [downloadPatience] is set.
+  /// window does. It is waited out only when [rateLimitPatience] is set.
   final bool rateLimited;
 
   /// Whether the network itself failed, which can pass: a failed lookup or a
@@ -202,7 +201,7 @@ final class _Connection {
 
   /// Runs [attempt] until it succeeds, repeating what it marks [_Retry]: up
   /// to [_attempts] times, and for as long as [patience] lasts in an outage
-  /// (or a rate limit, with [downloadPatience]).
+  /// (or [rateLimitPatience], where [patience] is not zero, in a rate limit).
   Future<T> _retrying<T>(Future<T> Function() attempt) async {
     // The first attempt does not count, since a download can run for minutes
     // before it drops. A slow failure, such as a lookup that hangs, does.
@@ -214,11 +213,14 @@ final class _Connection {
         return await attempt();
       } on _Retry catch (retry) {
         retrying.stop();
-        final left = patience - retrying.elapsed - waited;
+        final limit = retry.outage
+            ? patience
+            : retry.rateLimited && patience > Duration.zero
+            ? rateLimitPatience ?? Duration.zero
+            : Duration.zero;
+        final left = limit - retrying.elapsed - waited;
         final attemptsLeft = number < _attempts;
-        final waitsOut =
-            retry.outage || (retry.rateLimited && downloadPatience != null);
-        if (!attemptsLeft && !(waitsOut && left > Duration.zero)) {
+        if (!attemptsLeft && left <= Duration.zero) {
           throw _Exhausted(retry.error, number);
         }
         var wait = retry.after ?? _backoff(number);

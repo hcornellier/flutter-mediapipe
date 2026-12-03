@@ -293,10 +293,10 @@ runs:
         key: modern-text-models-${{ hashFiles('packages/mediapipe-task-text/lib/models.dart') }}
     # Hugging Face answered HTTP 429 for longer than the downloader's three
     # attempts (December 3, 2026, with two runs downloading at once), which
-    # failed a job at its model download. CI keeps retrying for ten minutes
-    # (verified_download.dart).
+    # failed a job at its model download. CI keeps retrying a rate limit for
+    # ten minutes (verified_download.dart); an outage keeps its 75 seconds.
     - shell: bash
-      run: echo "MEDIAPIPE_DOWNLOAD_PATIENCE=600" >> "$GITHUB_ENV"
+      run: echo "MEDIAPIPE_RATE_LIMIT_PATIENCE=600" >> "$GITHUB_ENV"
     - if: ${{ inputs.official-wheel-cache == 'true' }}
       shell: bash
       run: echo "PIP_CACHE_DIR=$RUNNER_TEMP/pip-cache" >> "$GITHUB_ENV"

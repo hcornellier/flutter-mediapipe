@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mediapipe_core/native_assets.dart';
 import 'package:mediapipe_core/src/verified_download.dart'
-    show downloadPatience, retryWait;
+    show rateLimitPatience, retryWait;
 import 'package:test/test.dart';
 
 const _primary = 'https://primary.invalid/runtime.so';
@@ -291,9 +291,9 @@ void main() {
                 : _serve(request, bytes);
           });
       void patience(Duration? value) {
-        final before = downloadPatience;
-        downloadPatience = value;
-        addTearDown(() => downloadPatience = before);
+        final before = rateLimitPatience;
+        rateLimitPatience = value;
+        addTearDown(() => rateLimitPatience = before);
       }
 
       test('keeps its three attempts by default', () async {
@@ -306,7 +306,7 @@ void main() {
         expect(requests, 3);
       });
 
-      test('is waited out for MEDIAPIPE_DOWNLOAD_PATIENCE', () async {
+      test('is waited out for MEDIAPIPE_RATE_LIMIT_PATIENCE', () async {
         patience(const Duration(minutes: 10));
         var requests = 0;
         final client = limitedFor(12, () => requests++);

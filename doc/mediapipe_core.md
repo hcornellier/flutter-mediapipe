@@ -77,10 +77,11 @@ retried for 75 seconds from the first failure, so a short network outage
 passes and a device with no network sees the error after that long. Any other
 failure, including a digest mismatch, moves to the next URL at once.
 
-Command-line tools and CI can wait longer: the `MEDIAPIPE_DOWNLOAD_PATIENCE`
-environment variable, in seconds, replaces the 75, and the last URL then also
-keeps being retried for that long while its host answers HTTP 429. A CI run
-shares its address with other runs, and a host's rate limit can last minutes.
+Command-line tools and CI can wait out a rate limit: with the
+`MEDIAPIPE_RATE_LIMIT_PATIENCE` environment variable, in seconds, the last
+URL keeps being retried for that long while its host answers HTTP 429. A CI
+run shares its address with other runs, and a host's rate limit can last
+minutes.
 
 For offline or mirrored builds, point every download at a local directory or
 an internal HTTP(S) root holding files named by their full SHA-256. That

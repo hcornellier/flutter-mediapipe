@@ -22,12 +22,11 @@
   the count to Google's runtime, which runs most tasks on one thread, as
   every task did before; a positive count is passed as it is, and a
   negative one throws. The GPU and browsers ignore it.
-- Downloads read the `MEDIAPIPE_DOWNLOAD_PATIENCE` environment variable, a
-  number of seconds: the last URL keeps being retried for that long through
-  an outage (instead of 75 seconds) and through a rate limit, HTTP 429
-  (instead of three attempts). Without it nothing changes. This repository's
-  CI sets 600, after Hugging Face answered 429 for longer than three
-  attempts and failed a job at its model download.
+- Downloads read the `MEDIAPIPE_RATE_LIMIT_PATIENCE` environment variable, a
+  number of seconds: the last URL keeps being retried for that long while
+  its host answers HTTP 429, instead of three attempts. Without it nothing
+  changes. This repository's CI sets 600, after Hugging Face answered 429
+  for longer than three attempts and failed a job at its model download.
 
 ## 0.5.0
 
