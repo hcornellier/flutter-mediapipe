@@ -29,14 +29,13 @@ void main() {
           version: version,
         );
     const both = {Delegate.cpu, Delegate.gpu};
-    // Google's 1.3.0 Linux library builds LiteRT without the OpenGL buffers
-    // the palm detector's GPU inference needs; its Windows library has no
-    // GPU.
+    // Google's 1.3.0 Linux library runs the palm detector on the GPU again;
+    // its Windows library has no GPU.
     expect(
       handLandmarkerCapabilitiesForPlatform(
         platform('linux', 'x64'),
       ).supportedDelegates,
-      {Delegate.cpu},
+      both,
     );
     expect(
       handLandmarkerCapabilitiesForPlatform(
@@ -280,19 +279,19 @@ void main() {
     );
     // macOS runs every task but Holistic on Metal.
     for (final (claim, onLinux) in [
-      // Google's 1.3.0 Linux library builds LiteRT without the OpenGL
-      // buffers their hand detector and pose landmarks model need.
-      (handLandmarkerCapabilitiesForPlatform, false),
-      (poseLandmarkerCapabilitiesForPlatform, false),
-      (gestureRecognizerCapabilitiesForPlatform, false),
+      // Google's 1.3.0 Linux library gives LiteRT the OpenGL buffers their
+      // hand detector and pose landmarks model need.
+      (handLandmarkerCapabilitiesForPlatform, true),
+      (poseLandmarkerCapabilitiesForPlatform, true),
+      (gestureRecognizerCapabilitiesForPlatform, true),
       (imageClassifierCapabilitiesForPlatform, true),
       (imageSegmenterCapabilitiesForPlatform, true),
       // Google's Linux runtime aborts the embedder on GPU.
       (imageEmbedderCapabilitiesForPlatform, false),
       // Neither runtime opens Holistic's blendshapes model on GPU.
       (holisticLandmarkerCapabilitiesForPlatform, false),
-      // The same for Face Detector's model.
-      (faceDetectorCapabilitiesForPlatform, false),
+      // Face Detector's GPU inference runs on LiteRT too, as theirs does.
+      (faceDetectorCapabilitiesForPlatform, true),
       (faceLandmarkerCapabilitiesForPlatform, true),
     ]) {
       expect(claim(linux).supportedDelegates.contains(Delegate.gpu), onLinux);
@@ -308,26 +307,6 @@ void main() {
       ).unavailableReasons[Delegate.gpu],
       contains('face blendshapes model'),
     );
-    expect(
-      faceDetectorCapabilitiesForPlatform(
-        linux,
-      ).unavailableReasons[Delegate.gpu],
-      allOf(contains('OpenGL buffer'), isNot(contains('Linux x64'))),
-    );
-    for (final claim in [
-      handLandmarkerCapabilitiesForPlatform,
-      poseLandmarkerCapabilitiesForPlatform,
-      gestureRecognizerCapabilitiesForPlatform,
-    ]) {
-      expect(
-        claim(linux).unavailableReasons[Delegate.gpu],
-        allOf(
-          contains('without OpenGL buffer support'),
-          contains('UNIMPLEMENTED'),
-          isNot(contains('Linux x64')),
-        ),
-      );
-    }
   });
 
   test('Image Segmenter offers only CPU on every Android GPU', () {

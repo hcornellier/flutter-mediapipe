@@ -35,8 +35,8 @@ final _selectedTasks =
 // Each selected task's GPU output is compared with the official wheel's GPU
 // output for the cases that reference holds: on Linux, same-host ones
 // (MEDIAPIPE_GPU_REFERENCE_DIR, from tool/prepare_gpu_reference.py
-// --landmark-tasks or --hand), while the package offers the Linux GPU, which
-// it withdraws since 1.2.3 (the refusal test below). macOS compares Hand with
+// --landmark-tasks or --hand), while the package offers the Linux GPU, as it
+// does again with MediaPipe 1.3.0. macOS compares Hand with
 // its checked-in physical-Mac references, or with same-host ones, which
 // tool/test_macos_references.py also generates for Gesture and Pose.
 final _linuxGpuGap = handLandmarkerCapabilitiesForPlatform(
@@ -227,46 +227,13 @@ void main() {
       });
     }
   }, skip: _gpuSkip);
-  test("Linux refuses Hand, Gesture and Pose GPU with its reason", () async {
-    // Google's Linux library runs their hand detector and pose landmarks
-    // model on LiteRT, which its 1.3.0 build makes without OpenGL buffer
-    // support, so the package withdraws the GPU and refuses it before
-    // Google's graph exists.
-    for (final (capabilities, create) in [
-      (
-        await queryHandLandmarkerCapabilities(),
-        () => HandLandmarker.create(
-          HandLandmarkerOptions(
-            delegate: Delegate.gpu,
-            modelPath: _models['hand']!.$1,
-          ),
-        ),
-      ),
-      (
-        await queryGestureRecognizerCapabilities(),
-        () => GestureRecognizer.create(
-          GestureRecognizerOptions(
-            delegate: Delegate.gpu,
-            modelPath: _models['gesture']!.$1,
-          ),
-        ),
-      ),
-      (
-        await queryPoseLandmarkerCapabilities(),
-        () => PoseLandmarker.create(
-          PoseLandmarkerOptions(
-            delegate: Delegate.gpu,
-            modelPath: _models['pose']!.$1,
-          ),
-        ),
-      ),
+  test('Linux offers Hand, Gesture and Pose the GPU', () async {
+    for (final capabilities in [
+      await queryHandLandmarkerCapabilities(),
+      await queryGestureRecognizerCapabilities(),
+      await queryPoseLandmarkerCapabilities(),
     ]) {
-      expect(capabilities.supportedDelegates, {Delegate.cpu});
-      expect(
-        capabilities.unavailableReasons[Delegate.gpu],
-        contains('OpenGL buffer'),
-      );
-      await expectLater(create(), throwsA(isA<RuntimeUnavailableException>()));
+      expect(capabilities.supportedDelegates, {Delegate.cpu, Delegate.gpu});
     }
   }, skip: Platform.isLinux ? false : 'Linux only');
   test(

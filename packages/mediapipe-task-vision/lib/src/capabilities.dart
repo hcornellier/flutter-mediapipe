@@ -33,23 +33,6 @@ String? _emulatorGpuGap(TaskPlatform platform) =>
           'the CPU; use the CPU delegate. Phones run the GPU.'
     : null;
 
-/// Why Face Detector, Hand Landmarker, Gesture Recognizer and Pose
-/// Landmarker offer no GPU on Linux: their GPU inference runs on LiteRT (Face
-/// Detector's since 1.1.0, the hand detector's and pose landmarks model's
-/// since 1.2.3). Up to 1.2.3, Google's Linux and Android libraries looked for
-/// LiteRT's GPU plugin (`libLiteRtGpuAccelerator.so`) and did not ship it.
-/// Since 1.3.0 both link LiteRT's GPU accelerator in: Android runs the four
-/// tasks on the GPU, but Google's Linux library builds LiteRT without OpenGL
-/// buffer support (`LITERT_HAS_OPENGL_SUPPORT` is 0 off Android) while its
-/// GPU graph still asks LiteRT for OpenGL buffers, so the first inference
-/// fails with UNIMPLEMENTED (`litert_tensor_buffer.h`), on x64 and arm64.
-/// Face Landmarker's GPU path does not use LiteRT.
-const _linuxLiteRtGpuGap =
-    "Google's 1.3.0 Linux library builds LiteRT without OpenGL buffer "
-    "support, which this task's GPU inference needs, so it fails "
-    '(UNIMPLEMENTED); use the CPU delegate. Face Landmarker runs on the GPU '
-    'there.';
-
 /// 32-bit Android (armeabi-v7a) runs the vision tasks on the CPU; this
 /// package has not validated Google's GPU path there.
 const _arm32GpuGap =
@@ -76,61 +59,65 @@ TaskCapabilities faceLandmarkerCapabilitiesForPlatform(TaskPlatform platform) =>
 Future<TaskCapabilities> queryFaceDetectorCapabilities() async =>
     faceDetectorCapabilitiesForPlatform(await currentTaskPlatform());
 
-/// Face Detector runs where Face Landmarker does, except on the Linux GPU
-/// ([_linuxLiteRtGpuGap]).
+/// Face Detector runs where Face Landmarker does. On Linux its GPU
+/// returns with MediaPipe 1.3.0, whose Linux library gives LiteRT the OpenGL
+/// buffers its GPU inference needs.
 TaskCapabilities faceDetectorCapabilitiesForPlatform(TaskPlatform platform) =>
     _visionTaskCapabilities(
       platform,
       'FaceDetector',
       webAdapter: faceDetectorBackendFactory != null,
+      linuxGpu: true,
       macosGpu: true,
-      desktopGpuGap: _linuxLiteRtGpuGap,
     );
 
 /// Query Hand Landmarker support on this process platform without a model.
 Future<TaskCapabilities> queryHandLandmarkerCapabilities() async =>
     handLandmarkerCapabilitiesForPlatform(await currentTaskPlatform());
 
-/// Hand Landmarker runs where Face Landmarker does, except on the Linux GPU
-/// ([_linuxLiteRtGpuGap]).
+/// Hand Landmarker runs where Face Landmarker does. On Linux its GPU
+/// returns with MediaPipe 1.3.0, whose Linux library gives LiteRT the OpenGL
+/// buffers its GPU inference needs.
 TaskCapabilities handLandmarkerCapabilitiesForPlatform(TaskPlatform platform) =>
     _visionTaskCapabilities(
       platform,
       'HandLandmarker',
       webAdapter: handLandmarkerBackendFactory != null,
+      linuxGpu: true,
       macosGpu: true,
-      desktopGpuGap: _linuxLiteRtGpuGap,
     );
 
 /// Query Pose Landmarker support on this process platform without a model.
 Future<TaskCapabilities> queryPoseLandmarkerCapabilities() async =>
     poseLandmarkerCapabilitiesForPlatform(await currentTaskPlatform());
 
-/// Pose Landmarker runs where Face Landmarker does, except on the Linux GPU
-/// ([_linuxLiteRtGpuGap]).
+/// Pose Landmarker runs where Face Landmarker does. On Linux its GPU
+/// returns with MediaPipe 1.3.0, whose Linux library gives LiteRT the OpenGL
+/// buffers its GPU inference needs.
 TaskCapabilities poseLandmarkerCapabilitiesForPlatform(TaskPlatform platform) =>
     _visionTaskCapabilities(
       platform,
       'PoseLandmarker',
       webAdapter: poseLandmarkerBackendFactory != null,
+      linuxGpu: true,
       macosGpu: true,
-      desktopGpuGap: _linuxLiteRtGpuGap,
     );
 
 /// Query Gesture Recognizer support on this process platform without a model.
 Future<TaskCapabilities> queryGestureRecognizerCapabilities() async =>
     gestureRecognizerCapabilitiesForPlatform(await currentTaskPlatform());
 
-/// Gesture Recognizer runs where Face Landmarker does, except on the Linux
-/// GPU ([_linuxLiteRtGpuGap]).
+/// Gesture Recognizer runs where Face Landmarker does. On Linux its GPU
+/// returns with MediaPipe 1.3.0, whose Linux library gives LiteRT the OpenGL
+/// buffers its GPU inference needs.
 TaskCapabilities gestureRecognizerCapabilitiesForPlatform(
   TaskPlatform platform,
 ) => _visionTaskCapabilities(
   platform,
   'GestureRecognizer',
   webAdapter: gestureRecognizerBackendFactory != null,
+  linuxGpu: true,
   macosGpu: true,
-  desktopGpuGap: _linuxLiteRtGpuGap,
 );
 
 /// Query Holistic Landmarker support on this process platform without a model.

@@ -13,10 +13,6 @@ const _model = 'models/blaze_face_short_range.tflite';
 
 void main() {
   for (final delegate in Delegate.values) {
-    // Google's Linux library cannot run Face Detector's GPU, so its wheel
-    // writes no same-host GPU reference for a group to load there; the refusal
-    // test below covers the Linux GPU instead.
-    if (delegate == Delegate.gpu && Platform.isLinux) continue;
     group(
       delegate.name,
       () => _testDelegate(delegate),
@@ -28,22 +24,9 @@ void main() {
   test('CPU is the default delegate', () {
     expect(FaceDetectorOptions(modelPath: _model).delegate, Delegate.cpu);
   });
-  test("Linux refuses Face Detector's GPU with its reason", () async {
-    // Google's 1.3.0 Linux library builds LiteRT without the OpenGL buffer
-    // support Face Detector's GPU inference needs, so the package withdraws
-    // the GPU and refuses it before Google's graph exists.
+  test('Linux offers the GPU', () async {
     final capabilities = await queryFaceDetectorCapabilities();
-    expect(capabilities.supportedDelegates, {Delegate.cpu});
-    expect(
-      capabilities.unavailableReasons[Delegate.gpu],
-      contains('OpenGL buffer'),
-    );
-    await expectLater(
-      FaceDetector.create(
-        FaceDetectorOptions(delegate: Delegate.gpu, modelPath: _model),
-      ),
-      throwsA(isA<RuntimeUnavailableException>()),
-    );
+    expect(capabilities.supportedDelegates, {Delegate.cpu, Delegate.gpu});
   }, skip: Platform.isLinux ? false : 'Linux only');
   test('macOS offers Metal', () async {
     final capabilities = await queryFaceDetectorCapabilities();
