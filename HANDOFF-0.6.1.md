@@ -72,4 +72,12 @@ Suggested landing: CL in google3 first; pending-CL export as a GitHub PR; push t
 
 - combo061 (first 8 commits, same shas): full sandbox CI 18/18, changed tests 10x on 5 runner kinds.
 - threads commits: 10x 50/50, full sandbox CI 18/18 on their own.
-- Full sandbox CI on these exact heads: running (hugocornellier/mediapipe_flutter PR #181 = 0.6.1, #182 = 0.6.1-threads). This file gets the result.
+- Full sandbox CI on these exact heads (hugocornellier/mediapipe_flutter, Dec 4):
+  - `0.6.1` (a794958, PR #181): **18 of 18 workflows green.** Ready to land.
+  - `0.6.1-threads` (d204fda, PR #182): 16 of 18 green on attempt 1. The 2 reds are one infra stall: in
+    "Android emulator CPU tasks" (run 47408540515), sdk_all_test passed 42/42, then
+    face_landmarker_still_image_test never started (flutter test installed the app and heard nothing more;
+    no test line after `loading`, killed at its 300 s limit). "Task coverage gate" is red only because it reads
+    that job. The failed job alone is being rerun; this line gets the result.
+  - Gap found (main has it too, not caused by 0.6.1): the unstarted-suite retry (tool/ci/retry_unstarted_suite.py)
+    covers sdk_all_test only, not the still-image or modern-text launches in gallery/tool/test_android_sdk_tasks.sh.
