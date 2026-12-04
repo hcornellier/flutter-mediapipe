@@ -163,7 +163,13 @@ RuntimeUnavailableException pluginNotRegistered(String package) =>
 /// Android, iOS, macOS, Linux and Windows, and in browsers the npm runtime
 /// each family's `assets/runtime.json` pins.
 String tasksRuntimeVersionOn(TaskPlatform platform) =>
-    platform.operatingSystem == 'web' ? _webRuntimeVersion : '1.2.3';
+    platform.operatingSystem == 'web'
+    ? _webRuntimeVersion
+    : _nativeRuntimeVersion;
+
+// The pinned C libraries' `familyRuntimeVersion`, which
+// tool/pin_nightly.py moves with the pin.
+const _nativeRuntimeVersion = '1.3.0';
 
 // Separate from the native version: tool/ci/nightly_pin.py moves it alone.
 const _webRuntimeVersion = '1.2.3';
