@@ -78,6 +78,7 @@ Suggested landing: CL in google3 first; pending-CL export as a GitHub PR; push t
     "Android emulator CPU tasks" (run 47408540515), sdk_all_test passed 42/42, then
     face_landmarker_still_image_test never started (flutter test installed the app and heard nothing more;
     no test line after `loading`, killed at its 300 s limit). "Task coverage gate" is red only because it reads
-    that job. The failed job alone is being rerun; this line gets the result.
+    that job. Rerun of the failed job alone: green (attempt 2, 16:36 CST), then the gate: green (16:39 CST).
+    **18 of 18 green.** Ready to land if the threads change is wanted.
   - Gap found (main has it too, not caused by 0.6.1): the unstarted-suite retry (tool/ci/retry_unstarted_suite.py)
     covers sdk_all_test only, not the still-image or modern-text launches in gallery/tool/test_android_sdk_tasks.sh.
