@@ -2,7 +2,16 @@
 
 - Browsers move from Google's npm 1.2.3 web runtime to its npm 1.3.0
   (`@mediapipe/tasks-vision` 1.3.0), the release the other platforms run
-  since 0.6.0.
+  since 0.6.0. 0.6.0's entry said browsers keep 1.2.3, the newest on npm;
+  Google had published npm 1.3.0 on December 3, 2026, before 0.6.0 reached
+  pub.dev.
+- Capability queries report MediaPipe 1.3.0 as the runtime on Android, iOS,
+  macOS, Linux and Windows, the libraries 0.6.0 already runs; 0.6.0 reported
+  1.2.3 there.
+- `third_party/README.md` says its NOTICE comes from the 1.3.0 build.
+- CI fills the vision hook tests' libraries from a SHA-256-checked cache
+  before they run, and those tests get 5 minutes instead of 30 seconds: a
+  live download of Google's 1.3.0 archive on Linux arm64 timed out once.
 
 ## 0.6.0
 

@@ -5,7 +5,22 @@
   platforms run since 0.6.0, pinned by npm integrity and SHA-384 as before.
   From 1.3.0, Google's web runtime refuses a WebGL renderer it reads as
   software (`llvmpipe`, `softpipe`: "GPU emulation detected"); in Firefox on
-  such a renderer its CPU tasks abort too.
+  such a renderer its CPU tasks abort too. 0.6.0's entry said browsers keep
+  1.2.3, the newest on npm; Google had published npm 1.3.0 on December 3,
+  2026, before 0.6.0 reached pub.dev.
+- Capability queries report MediaPipe 1.3.0 as the runtime on Android, iOS,
+  macOS, Linux and Windows, the libraries 0.6.0 already runs; 0.6.0 reported
+  1.2.3 there. `tool/pin_nightly.py` now moves that version with the pin,
+  and `tool/check_repository.py` fails when it differs from
+  `familyRuntimeVersion`.
+- CI fills the native hook tests' libraries from a SHA-256-checked cache
+  (`tool/prefill_runtimes.dart`) before the tests run, and the hook tests
+  that bundle one of Google's libraries get 5 minutes instead of 30 seconds:
+  a live download on Linux arm64 timed out once.
+- The README links to a new vision guide, preparing vision input (files,
+  pixels, video frames and camera frames, with rotation), whose samples are
+  files under `samples/`. The core guide and `doc/privacy_and_licenses.md`
+  name the 1.3.0 native libraries.
 
 ## 0.6.0
 
