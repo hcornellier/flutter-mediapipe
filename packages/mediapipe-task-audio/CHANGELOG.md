@@ -9,6 +9,9 @@
   macOS, Linux and Windows, the libraries 0.6.0 already runs; 0.6.0 reported
   1.2.3 there.
 - The README names the 1.3.0 native library; it said 1.2.3.
+- On Android and iOS Audio Classifier now leaves the CPU thread count to
+  Google's runtime when `cpuNumThreads` is null (half the cores, 1 to 4),
+  with `mediapipe_core` 0.6.1.
 
 ## 0.6.0
 
