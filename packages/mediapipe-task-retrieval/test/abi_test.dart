@@ -23,7 +23,7 @@ final _sizes =
         as Map<String, Object?>;
 
 /// The structs Google changed after that wheel: their sizes in Google's
-/// 1.3.0 headers (clang: no 1.3.0 wheel is on PyPI yet). 1.2.3 added the
+/// 1.3.0 headers (clang, from before PyPI had a 1.3.0 wheel). 1.2.3 added the
 /// base options' NPU dispatch folder and 1.3.0 its CPU, GPU and LiteRT
 /// fields, 64 bytes more.
 const _since123 = {

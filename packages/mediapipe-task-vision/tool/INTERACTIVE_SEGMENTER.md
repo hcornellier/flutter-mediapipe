@@ -214,8 +214,8 @@ consumer report and editor screenshot.
 
 - `dart test test/interactive_segmenter_test.dart` compares every mask pixel in
   20 cases with Google's 1.3.0 library's own masks for the host's CPU
-  (no 1.3.0 wheel exists; 1.2.3's came from its Python API) at a maximum
-  absolute error of 1e-6, or the larger per-case bound measured between
+  (made before PyPI had a 1.3.0 wheel; 1.2.3's came from its Python API) at a
+  maximum absolute error of 1e-6, or the larger per-case bound measured between
   CPUs that `mediapipe-1.3.0/goldens.json` records (up to 2.3e-4 on Linux
   x64, between AVX2 and AVX512 runners): clicks, partial strokes, multiple selections, exclusion, lasso
   as an outline, open, and as two corners, an unfinished Exclude, an Exclude
