@@ -5,7 +5,7 @@ import 'package:mediapipe_core/platform_interface.dart'
     show largeModelNeeds64Bit;
 
 // Named so tool/ci/nightly_pin.py moves it alone.
-const _webRuntimeVersion = '1.2.3';
+const _webRuntimeVersion = '1.3.0';
 
 // Google's pinned C libraries, named so tool/pin_nightly.py moves it with
 // the pin.

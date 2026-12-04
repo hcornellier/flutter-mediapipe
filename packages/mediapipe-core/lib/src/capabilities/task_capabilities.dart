@@ -172,7 +172,7 @@ String tasksRuntimeVersionOn(TaskPlatform platform) =>
 const _nativeRuntimeVersion = '1.3.0';
 
 // Separate from the native version: tool/ci/nightly_pin.py moves it alone.
-const _webRuntimeVersion = '1.2.3';
+const _webRuntimeVersion = '1.3.0';
 
 /// Declared package support for one task on a platform: which [Delegate]s run
 /// there and why the others do not. This is not an inference self-test.
