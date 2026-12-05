@@ -30,7 +30,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--delegate', choices=['cpu', 'gpu'], default='cpu')
     parser.add_argument('--output-dir', type=Path, default=ROOT / 'test/fixtures/image_tasks')
-    # Google's Linux 1.0.1 runtime aborts the embedder on GPU.
+    # GPU references leave the embedder out on Linux, where the package does
+    # not offer it: Google's 1.0.1 Linux runtime aborted it on the GPU, and
+    # 1.3.0 ran it in a first test that is not validated yet
+    # (VISION_TASKS_STATUS.md, [f]).
     parser.add_argument('--tasks', default=','.join(MODELS),
                         help='Comma-separated subset of ' + ', '.join(MODELS))
     args = parser.parse_args()

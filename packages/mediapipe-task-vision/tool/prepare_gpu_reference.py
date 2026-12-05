@@ -309,9 +309,10 @@ def main():
              + (HAND_FILES if landmarks else ())
              + (IMAGE_FILES if "image" in groups else ())
              + (SEGMENTER_FILES if "segmenter" in groups else ()))
-    # The tasks the reference wheel runs on this GPU: no Holistic on either
-    # (its blendshapes model does not open on GPU), no embedder on Linux
-    # (aborts), and Pose without masks. The wheel predates Google's 1.3.0
+    # The tasks this GPU's references cover: no Holistic on either and no
+    # embedder on Linux, which the package does not offer there
+    # (VISION_TASKS_STATUS.md, [e] and [f]), and Pose without masks. The
+    # wheel predates Google's 1.3.0
     # fixes for Pose's GPU masks (before them Metal failed and OpenGL ES
     # returned 8-bit RGBA images), so it has none to compare with: on Linux
     # c_api_references() makes them with the pinned library, and on macOS

@@ -39,6 +39,18 @@
     0.06759, its minimum and maximum were the same, and the largest
     difference among the 2,120 samples was 0.50 (0.80 against 0.30, on the
     silhouette's edge). No other Mac has run it.
+- On Linux, Image Embedder, Holistic Landmarker and Interactive Segmenter
+  still run on the CPU only, although all three ran on the GPU with Google's
+  1.3.0 library in a first test. They were kept off it because Google's
+  1.0.1 Linux runtime aborted on the first and the third and failed to open
+  the second, and no later run is recorded until now: on Mesa's software
+  renderer on one x64 host, 1.3.0 did none of that. One host is too little
+  to offer them on: arm64 and a physical GPU have not run them, no test
+  compares their GPU results yet, and Holistic's pose landmarks differed
+  from the CPU's on one image by an amount that is not explained. So 0.6.1
+  changes no behavior here, only the reasons the capability queries and the
+  status table give, which no longer say the runtime aborts
+  (`tool/VISION_TASKS_STATUS.md`, [e], [f] and [g]).
 - `third_party/README.md` says its NOTICE comes from the 1.3.0 build.
 - CI fills the vision hook tests' libraries from a SHA-256-checked cache
   before they run, and those tests get 5 minutes instead of 30 seconds: a

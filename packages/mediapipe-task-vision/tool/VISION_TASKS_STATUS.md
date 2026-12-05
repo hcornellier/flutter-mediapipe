@@ -136,11 +136,48 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
     were the same, and the largest difference among the 2,120 samples was
     0.50 (0.80 against 0.30, on the silhouette's edge). No other Mac has
     run it.
-- [e] Neither desktop runtime nor Google's iOS library opens
-  Holistic's face blendshapes model on the GPU delegate.
-- [f] Google's Linux runtime aborts the Image Embedder on OpenGL ES.
-- [g] The stroke segmenter's GPU path fails on macOS and
-  aborts on Linux.
+- [e] Holistic's GPU. Google's libraries failed to open Holistic's graph on
+  the GPU delegate, in its face blendshapes model, when each was last
+  tested: the 1.0.1 Linux wheel (September 25, 2026), the 1.1.0 macOS wheel,
+  the pre-release 1.1.0 iOS library on an iPhone 15 Pro and the Android
+  library on a Pixel 8a (all October 7, 2026; `upstream-issues.md` in git
+  history at `44b99b6`). No later test is recorded until 1.3.0, and then
+  only Linux:
+  - Linux: with 1.3.0 the graph opened and ran on the GPU, on Mesa's
+    software renderer on one x64 host (December 5, 2026; Google's C API,
+    and the package with its refusal lifted), with blendshapes and the pose
+    mask, in IMAGE and VIDEO mode. Against the CPU, face landmarks were
+    within 0.0084 and the mask's intersection over union was 0.95 to 0.98;
+    blendshape scores were up to 0.18 apart, and on a portrait the pose
+    landmarks were up to 1.29 apart, which is not explained yet. The package
+    still offers the CPU only: that difference, arm64 and a physical GPU
+    come first.
+  - macOS, iOS and Android: not tested on 1.3.0; the package offers the CPU
+    only.
+- [f] Image Embedder on Linux's GPU. Google's 1.0.1 Linux wheel aborted the
+  process during its first embeds on OpenGL ES (September 25, 2026), and no
+  later test is recorded until 1.3.0. With 1.3.0 it did not abort: on Mesa's
+  software renderer on one x64 host (December 5, 2026; Google's C API, and
+  the package with its refusal lifted) it ran in IMAGE and VIDEO mode,
+  normalized and quantized. Its embedding of `landmark-ex1.jpg` has a cosine
+  of 0.9995 with the reference wheel's Metal embedding of it, and 0.9625
+  with the CPU's, where the wheel's own Metal and CPU embeddings have
+  0.9650. The package still offers the CPU only on Linux: arm64, a physical
+  GPU and a test that compares it come first.
+- [g] The stroke segmenter's GPU.
+  - Linux: Google's 1.0.1 Linux wheel aborted the process on a stroke
+    (September 25, 2026), and no later test is recorded until 1.3.0. With
+    1.3.0 it did not abort: on Mesa's software renderer on one x64 host
+    (December 5, 2026; Google's C API, and the package with its refusal
+    lifted) it returned float masks, of 256 levels, for three stroke
+    histories and after a new image, with an intersection over union of
+    0.993 with the CPU's. A stroke took 3.6 to 4.0 s there, and 0.7 to
+    1.2 s on the CPU. The package still offers the CPU only: arm64 and a
+    physical GPU come first.
+  - macOS: Google's stroke shader asked for GLSL 330 in an OpenGL 2.1
+    context and failed to compile (1.0.0, 1.0.1 and the 1.1.0 wheel), and
+    the 1.2.3 wheel answered with a 4-channel 8-bit image. Not tested on
+    1.3.0; the package offers the CPU only.
 - [h] Google's 1.1.1 to 1.2.3 macOS libraries gave wrong Metal results
   (no hands, a different top class), so the package offered the CPU only on
   macOS for those. 1.3.0 converts the image to RGBA before the GPU upload, and

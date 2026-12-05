@@ -125,8 +125,11 @@ Future<TaskCapabilities> queryHolisticLandmarkerCapabilities() async =>
     holisticLandmarkerCapabilitiesForPlatform(await currentTaskPlatform());
 
 /// Holistic Landmarker runs on the CPU where Face Landmarker does; its GPU
-/// runs in browsers only, since Google's libraries cannot open its face
-/// blendshapes model on a desktop, iPhone or Android GPU.
+/// runs in browsers only. Google's libraries failed to open its face
+/// blendshapes model on a desktop, iPhone or Android GPU when each was last
+/// tested, in September and October 2026. With MediaPipe 1.3.0 it ran on
+/// Linux's GPU in a first test, which is not validated yet; the others were
+/// not tested again (footnote e of tool/VISION_TASKS_STATUS.md).
 TaskCapabilities holisticLandmarkerCapabilitiesForPlatform(
   TaskPlatform platform,
 ) => _visionTaskCapabilities(
@@ -134,8 +137,10 @@ TaskCapabilities holisticLandmarkerCapabilitiesForPlatform(
   'HolisticLandmarker',
   webAdapter: holisticLandmarkerBackendFactory != null,
   desktopGpuGap:
-      'Google\'s desktop runtimes cannot open its face blendshapes model on '
-      'GPU.',
+      'Google\'s desktop runtimes failed to open its face blendshapes model on '
+      'the GPU when last tested (MediaPipe 1.0.1 on Linux, 1.1.0 on macOS). '
+      'With 1.3.0 it ran on Linux in a first test and macOS was not tested '
+      'again, so the GPU is not validated for it yet.',
   iosGpuGap:
       'Google\'s iOS library cannot open its face blendshapes model on the '
       'GPU.',
@@ -266,14 +271,20 @@ TaskCapabilities imageClassifierCapabilitiesForPlatform(
 Future<TaskCapabilities> queryImageEmbedderCapabilities() async =>
     imageEmbedderCapabilitiesForPlatform(await currentTaskPlatform());
 
-/// Image Embedder runs where Face Landmarker does, except on the Linux GPU.
+/// Image Embedder runs where Face Landmarker does, except on the Linux GPU:
+/// Google's 1.0.1 Linux runtime aborted there, and 1.3.0 ran it in a first
+/// test that is not validated yet (footnote f of
+/// tool/VISION_TASKS_STATUS.md).
 TaskCapabilities imageEmbedderCapabilitiesForPlatform(TaskPlatform platform) =>
     _visionTaskCapabilities(
       platform,
       'ImageEmbedder',
       webAdapter: imageEmbedderBackendFactory != null,
       macosGpu: true,
-      desktopGpuGap: 'Google\'s Linux runtime aborts on GPU.',
+      desktopGpuGap:
+          'Google\'s Linux runtime aborted on the GPU when last tested '
+          '(MediaPipe 1.0.1). With 1.3.0 it ran in a first test, so the Linux '
+          'GPU is not validated for it yet.',
     );
 
 /// Describe the package's stateful MagicTouch support on this process platform.

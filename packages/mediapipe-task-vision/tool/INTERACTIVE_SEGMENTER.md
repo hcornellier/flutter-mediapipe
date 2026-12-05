@@ -186,8 +186,10 @@ mobile SDKs run the task on the CPU. On macOS, Google's
 context and fails to compile its shader, in both the 1.0.0 and 1.0.1 runtimes.
 This was reproduced using the official Python API with valid RGBA input outside
 the sandbox. Google's 1.2.3 macOS wheel creates a GPU segmenter, but it answers
-with a 4-channel 8-bit image instead of a confidence mask. Linux's GPU path
-aborts.
+with a 4-channel 8-bit image instead of a confidence mask. On Linux,
+Google's 1.0.1 wheel aborted on a stroke; its 1.3.0 library did not, in a
+first test on Mesa's software renderer, and the package keeps the CPU there
+until that is validated (`VISION_TASKS_STATUS.md`, [g]).
 Enabling Metal for the face tasks does not repair this separate stroke graph.
 There is no silent CPU fallback and no modified substitute pipeline.
 
