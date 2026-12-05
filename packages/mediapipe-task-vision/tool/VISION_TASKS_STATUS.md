@@ -129,8 +129,13 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
     compare with. `test/landmark_tasks_test.dart` checks, in IMAGE and VIDEO
     mode, that the Metal mask has the image's size and confidences from 0
     to 1, covers the shoulders and hips and leaves the image's corners out,
-    and reports its distance from the CPU mask without bounding it: none is
-    measured on Metal yet.
+    and reports its distance from the CPU reference's mask without bounding
+    it: one run is too few to set a bound from. On GitHub's macOS arm64
+    runner (run 47526952103, December 5, 2026) the Metal mask's mean was
+    0.06754 against the CPU reference's 0.06759, its minimum and maximum
+    were the same, and the largest difference among the 2,120 samples was
+    0.50 (0.80 against 0.30, on the silhouette's edge). No other Mac has
+    run it.
 - [e] Neither desktop runtime nor Google's iOS library opens
   Holistic's face blendshapes model on the GPU delegate.
 - [f] Google's Linux runtime aborts the Image Embedder on OpenGL ES.

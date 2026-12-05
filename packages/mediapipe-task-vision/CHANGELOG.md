@@ -32,8 +32,13 @@
     so `test/landmark_tasks_test.dart` checks the Metal mask without a
     reference, in IMAGE and VIDEO mode: the image's size, confidences from 0
     to 1, the body under the shoulder and hip landmarks and none of it in
-    the image's corners. It reports the mask's distance from the CPU mask
-    without bounding it; none is measured on Metal yet.
+    the image's corners. It reports the mask's distance from the CPU
+    reference's mask and does not bound it: one run is too few to set a
+    bound from. On GitHub's macOS arm64 runner (run 47526952103, December
+    5, 2026) the Metal mask's mean was 0.06754 against the CPU reference's
+    0.06759, its minimum and maximum were the same, and the largest
+    difference among the 2,120 samples was 0.50 (0.80 against 0.30, on the
+    silhouette's edge). No other Mac has run it.
 - `third_party/README.md` says its NOTICE comes from the 1.3.0 build.
 - CI fills the vision hook tests' libraries from a SHA-256-checked cache
   before they run, and those tests get 5 minutes instead of 30 seconds: a

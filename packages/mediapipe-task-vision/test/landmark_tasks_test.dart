@@ -228,9 +228,11 @@ void main() {
   // --no-pose-masks). The GPU's masks are checked for what a mask of this
   // image must be on any delegate, in IMAGE and VIDEO mode. Their distance
   // from the CPU reference's mask is reported, as pose/gpu/mask_*_vs_cpu in
-  // MEDIAPIPE_REFERENCE_DELTAS, and not bounded: none is measured on Metal
-  // yet. Linux compares its GPU's masks with Google's C API
-  // (linux_c_api_gpu_test.dart).
+  // MEDIAPIPE_REFERENCE_DELTAS, and not bounded: one run has measured it, on
+  // GitHub's macOS arm64 runner (the mean 0.00005 apart, the largest sample
+  // difference 0.50 on the silhouette's edge; VISION_TASKS_STATUS.md, [d]),
+  // too few to set a bound from. Linux compares its GPU's masks with
+  // Google's C API (linux_c_api_gpu_test.dart).
   test(
     'pose masks on the GPU, IMAGE and VIDEO',
     () async {
