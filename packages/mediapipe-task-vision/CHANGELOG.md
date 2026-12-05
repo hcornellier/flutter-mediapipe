@@ -8,6 +8,32 @@
 - Capability queries report MediaPipe 1.3.0 as the runtime on Android, iOS,
   macOS, Linux and Windows, the libraries 0.6.0 already runs; 0.6.0 reported
   1.2.3 there.
+- Pose Landmarker returns its segmentation masks on the GPU on macOS and
+  Linux. Up to 0.6.0, `PoseLandmarker.create` threw an `UnsupportedError`
+  there for `outputSegmentationMasks` with `Delegate.gpu`, because Google's
+  libraries before 1.3.0 gave no float masks on those GPUs: Metal failed on
+  the first frame, and OpenGL ES returned 8-bit RGBA images. Google's 1.3.0
+  libraries, which 0.6.0 already runs, fix both, so the refusal is gone.
+  Apps that caught it and asked for masks on the CPU keep working.
+- On Linux's GPU those masks are 8-bit values returned as floats, 256
+  levels where the CPU's confidences are continuous, and their edge sits up
+  to a few pixels from the CPU mask's. On the test image, on Mesa's software
+  renderer, the two masks cover the same body (intersection over union 0.978
+  at a confidence of 0.5) and differ by 0.0022 a pixel on average, by more
+  than 0.1 on 0.8% of the pixels and by 0.62 at the most, along the
+  silhouette. Ask for masks on the CPU where that matters.
+- How the GPU masks are checked:
+  - Linux, on GitHub's runners and Mesa's renamed software renderer:
+    against Google's own C API on the same runner, as Pose's landmarks are
+    (`tool/prepare_gpu_reference.py --c-api-tasks`,
+    `test/linux_c_api_gpu_test.dart`), and in VIDEO mode without a
+    reference. No physical Linux GPU was tested.
+  - macOS: Google's reference wheel predates the fix and has no Metal masks,
+    so `test/landmark_tasks_test.dart` checks the Metal mask without a
+    reference, in IMAGE and VIDEO mode: the image's size, confidences from 0
+    to 1, the body under the shoulder and hip landmarks and none of it in
+    the image's corners. It reports the mask's distance from the CPU mask
+    without bounding it; none is measured on Metal yet.
 - `third_party/README.md` says its NOTICE comes from the 1.3.0 build.
 - CI fills the vision hook tests' libraries from a SHA-256-checked cache
   before they run, and those tests get 5 minutes instead of 30 seconds: a

@@ -34,7 +34,7 @@ have no home in `tool/coverage/matrix.json` yet, so they are kept by hand.
 | Face Detector | WebGL | Metal | GPU [l] | Metal [h] | GL ES [i] | CPU |
 | Face Landmarker | WebGL | Metal | GPU | Metal [h] | GL ES | CPU |
 | Hand Landmarker | WebGL | Metal | GPU [l] | Metal [h] | GL ES [k] | CPU |
-| Pose Landmarker | WebGL | Metal | GPU [l] | Metal [h] | GL ES [k] | CPU |
+| Pose Landmarker | WebGL | Metal | GPU [l] | Metal [h] [d] | GL ES [k] [d] | CPU |
 | Gesture Recognizer | WebGL | Metal | GPU [l] | Metal [h] | GL ES [k] | CPU |
 | Holistic Landmarker | WebGL | CPU [e] | CPU [e] | CPU [e] | CPU [e] | CPU |
 | Object Detector | WebGL | Metal | GPU | Metal [h] | GL ES | CPU |
@@ -86,7 +86,8 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   Google's 1.1.0 wheel on the same Mac, on the CPU (exactly) and on Metal
   (within measured bounds [h]), on an M4 Max and on GitHub's macOS 15
   runners (`tool/test_macos_references.py`, and the checked-in M4 Metal
-  references in the package suites).
+  references in the package suites). Pose's Metal masks have no reference
+  to compare with and are checked without one [d].
 - **Linux and Windows:** `tool/test_desktop.py` compares every task with
   references the pinned wheel generates on the same runner, then builds and
   runs a Flutter app. Linux GPU is checked on CI runners, x64 and arm64,
@@ -95,9 +96,10 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   Detector, Image Classifier and Image Segmenter against the pinned wheel's
   GPU output on the same runner, within the bounds measured there
   (`test/fixtures/linux_gl/tolerances.json`), and Hand, Pose, Gesture and
-  Face Detector against Google's C API on the same runner [i] [k]. The
-  gallery runs Face Landmarker, Hand Landmarker and Face Detector on that
-  GPU inside a Flutter app. A physical GPU run is pending.
+  Face Detector against Google's C API on the same runner [i] [k], Pose
+  with its segmentation masks too [d]. The gallery runs Face Landmarker,
+  Hand Landmarker and Face Detector on that GPU inside a Flutter app. A
+  physical GPU run is pending.
 
 ## Upstream limits
 
@@ -106,9 +108,29 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   stroke takes about 25 s on GitHub's Windows runner against 0.3 s on its
   Linux runner, and Google's Windows Python wheel lacks the API. The package
   does not offer the task on Windows.
-- [d] Google's desktop GPU paths give no float Pose masks
-  (Metal fails; OpenGL ES returns 8-bit RGBA images), so the package refuses
-  masks on those GPUs with the reason; landmarks run, and masks run on CPU.
+- [d] Pose's segmentation masks on the desktop GPUs. Before 1.3.0 Google's
+  libraries gave no float masks there (Metal failed on the first frame;
+  OpenGL ES returned 8-bit RGBA images), and up to 0.6.0 the package refused
+  the request. Google fixed both in 1.3.0: on macOS the mask is converted on
+  the CPU while inference stays on Metal, and on Linux the 8-bit mask is
+  returned as floats. Since 0.6.1 the package passes the request through.
+  - Linux: the mask is one float32 channel of the image's size, in IMAGE
+    and VIDEO mode. It is still computed in 8 bits, so its confidences take
+    256 levels where the CPU's are continuous, and its edge sits up to a
+    few pixels from the CPU mask's. On `pose.jpg`, on Mesa's software
+    renderer (x64, December 5, 2026), the two masks cover the same body
+    (intersection over union 0.978 at 0.5; means 0.0675 and 0.0676) and
+    differ by 0.0022 a pixel on average, by more than 0.1 on 0.8% of the
+    pixels and by 0.62 at the most, along the silhouette. The tests compare
+    the GPU's mask with Google's C API on the same runner, as [i] says for
+    Face Detector (they agree to the ninth decimal), and check VIDEO mode
+    without a reference. No physical GPU has run it.
+  - macOS: the reference wheel predates the fix and has no Metal masks to
+    compare with. `test/landmark_tasks_test.dart` checks, in IMAGE and VIDEO
+    mode, that the Metal mask has the image's size and confidences from 0
+    to 1, covers the shoulders and hips and leaves the image's corners out,
+    and reports its distance from the CPU mask without bounding it: none is
+    measured on Metal yet.
 - [e] Neither desktop runtime nor Google's iOS library opens
   Holistic's face blendshapes model on the GPU delegate.
 - [f] Google's Linux runtime aborts the Image Embedder on OpenGL ES.

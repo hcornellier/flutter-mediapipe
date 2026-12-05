@@ -98,6 +98,14 @@ library and runs it on the CPU and the GPU of the same host, and
 same library through Google's C API, so they agree within 0.0001 and a pixel.
 This is the Android GPU check's method (`test/fixtures/android_gpu/`).
 
+Pose Landmarker's segmentation masks are compared the same way: with
+`pose-masks` the program runs Pose Landmarker again with its masks and
+prints each mask's size, minimum, maximum and mean, and the samples the
+package's suites take (every 17th row, every 19th column), on the CPU and on
+the GPU. The Android references were made without that argument. On macOS
+the reference wheel has no Metal masks, so `test/landmark_tasks_test.dart`
+checks them without a reference (`VISION_TASKS_STATUS.md`, [d]).
+
 This validates equivalence to the official task on the tested host. It is not a
 claim of bit-identical GPU output across hardware/drivers, universal model
 accuracy, or physical-Mac GPU performance on a hosted runner.
