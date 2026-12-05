@@ -1,5 +1,17 @@
 ## 0.6.1
 
+- The default CPU thread count goes back to what it was before 0.6.0. When
+  an app leaves `cpuNumThreads` null, every task takes Google's own default
+  again, as with Google's Python API. 0.6.0 asked for half the processors:
+  up to 4 threads for Text Embedder and up to 2 for Text Classifier. On
+  macOS, Linux and Windows both run on one thread again, and are slower
+  than with 0.6.0 on machines with four processors or more; an app that
+  wants 0.6.0's speed sets `cpuNumThreads`, which stays and works as in
+  0.6.0. On Android and iOS Google's default is half the cores, from 1 to 4
+  (read in MediaPipe's source, not measured on a phone): the count 0.6.0
+  sent for Text Embedder, and up to 4 where 0.6.0 sent at most 2 for Text
+  Classifier. Language Detector, Text Proofreader and Text Summarizer
+  already took Google's default and do not change.
 - Browsers move from Google's npm 1.2.3 web runtime to its npm 1.3.0
   (`@mediapipe/tasks-text` 1.3.0), the release the other platforms run since
   0.6.0. 0.6.0's entry said browsers keep 1.2.3, the newest on npm; Google

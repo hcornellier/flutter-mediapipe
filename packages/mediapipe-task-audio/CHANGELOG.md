@@ -1,5 +1,15 @@
 ## 0.6.1
 
+- The default CPU thread count goes back to what it was before 0.6.0. When
+  an app leaves `cpuNumThreads` null, Audio Classifier takes Google's own
+  default again, as with Google's Python API. 0.6.0 asked for half the
+  processors, up to 2 threads. On macOS, Linux and Windows it runs on one
+  thread again, and is slower than with 0.6.0 on machines with four
+  processors or more; an app that wants 0.6.0's speed sets `cpuNumThreads`,
+  which stays and works as in 0.6.0. On Android and iOS Google's default is
+  half the cores, from 1 to 4 (read in MediaPipe's source, not measured on
+  a phone), where 0.6.0 sent at most 2. Audio Transcriber and Text to
+  Speech already took Google's default and do not change.
 - Browsers move from Google's npm 1.2.3 web runtime to its npm 1.3.0
   (`@mediapipe/tasks-audio` 1.3.0), the release the other platforms run
   since 0.6.0. 0.6.0's entry said browsers keep 1.2.3, the newest on npm;

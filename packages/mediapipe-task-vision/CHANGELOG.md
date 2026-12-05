@@ -1,5 +1,24 @@
 ## 0.6.1
 
+- The default CPU thread count goes back to what it was before 0.6.0. When
+  an app leaves `cpuNumThreads` null, every task takes Google's own default
+  again, as with Google's Python API. 0.6.0 asked for half the processors:
+  up to 4 threads for Face Landmarker, Gesture Recognizer, Hand, Pose and
+  Holistic Landmarker, Object Detector and Image Classifier, and up to 2
+  for Face Detector and Image Embedder. `cpuNumThreads` stays, and works
+  as in 0.6.0, for apps that want more.
+  - On macOS, Linux and Windows those nine tasks run on one thread again.
+    0.6.0's entry measured its default as 20 to 46% faster than one thread
+    for most tasks on GitHub's 4-core runners; an app that wants that speed
+    sets `cpuNumThreads` (2 on such a machine). A thread count changes
+    results in the low bits at most (`test/cpu_threads_native_test.dart`).
+  - On Android and iOS Google's default is half the cores, from 1 to 4
+    (read in MediaPipe's source, not measured on a phone): the count 0.6.0
+    sent for the seven tasks, and up to 4 where 0.6.0 sent at most 2 for
+    Face Detector and Image Embedder.
+  - Image Segmenter and Interactive Segmenter already took Google's
+    default and do not change; for Interactive Segmenter that is four
+    threads on every platform.
 - Browsers move from Google's npm 1.2.3 web runtime to its npm 1.3.0
   (`@mediapipe/tasks-vision` 1.3.0), the release the other platforms run
   since 0.6.0. 0.6.0's entry said browsers keep 1.2.3, the newest on npm;

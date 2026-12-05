@@ -1,5 +1,26 @@
 ## 0.6.1
 
+- The default CPU thread count goes back to what it was before 0.6.0. A
+  task whose app leaves `cpuNumThreads` null sends Google's runtime 0 again
+  and takes its own default, as Google's Python API does, which always
+  sends 0. 0.6.0 picked a count itself, half the processors up to 2 or 4 by
+  task; 0.6.1 picks none. `cpuNumThreads` stays, for apps that want more.
+  - macOS, Linux and Windows: Google's default is one thread (four for
+    Interactive Segmenter, which 0.6.0 left to Google too). So the twelve
+    tasks 0.6.0 gave up to 2 or 4 threads run on one again, and are slower
+    than with 0.6.0 on machines with four processors or more; the family
+    changelogs name the tasks and the measured gain that goes. Checked on
+    Linux x64 with the 1.3.0 libraries: with 0, each of the twelve uses the
+    CPU time of one thread.
+  - Android and iOS: Google's default is itself half the cores, from 1 to
+    4 (read in MediaPipe's source, not measured on a phone). Tasks 0.6.0
+    capped at 4 get the same count; those it capped at 2 can get up to 4.
+  - `cpuNumThreads` works as in 0.6.0: a positive count is passed as it is,
+    0 asks for Google's default, a negative one throws. For 0.6.0's speed,
+    pass the count 0.6.0 picked, which `defaultCpuNumThreads` in
+    `platform_interface.dart` still returns.
+  - Tasks that already left the count to Google's runtime in 0.6.0 do not
+    change.
 - Browsers move from Google's npm 1.2.3 web runtime to its npm 1.3.0
   (`@mediapipe/tasks-*` 1.3.0, December 3, 2026), the release the other
   platforms run since 0.6.0, pinned by npm integrity and SHA-384 as before.
