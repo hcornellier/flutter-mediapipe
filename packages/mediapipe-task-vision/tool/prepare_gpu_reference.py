@@ -186,8 +186,9 @@ hooks:
 
 def c_api_references(output, target, env):
     """Writes Google's own CPU and GPU outputs for Hand Landmarker, Gesture
-    Recognizer, Pose Landmarker and Face Detector on this Linux host to
-    [output]/c_api, through Google's C API alone: the program is
+    Recognizer, Pose Landmarker (alone and with its segmentation masks) and
+    Face Detector on this Linux host to [output]/c_api, through Google's C
+    API alone: the program is
     tool/android_gpu_reference/android_gpu_reference.c, with no Dart and no
     package code, linked against the library the package pins.
 
@@ -233,7 +234,8 @@ def c_api_references(output, target, env):
     logs = {}
     for delegate in ("cpu", "gpu"):
         result = subprocess.run(
-            [str(program), delegate, str(PACKAGE / "models"), str(work / "samples")],
+            [str(program), delegate, str(PACKAGE / "models"), str(work / "samples"),
+             "pose-masks"],
             env=run_env, capture_output=True, text=True, errors="replace")
         # The JSON is the program's last write; anything the library printed
         # to stdout before it is log.
@@ -284,10 +286,10 @@ def main():
                         help="Also generate Hand, Gesture and Pose Landmarker "
                              "references (Holistic has no GPU path)")
     parser.add_argument("--c-api-tasks", action="store_true",
-                        help="On Linux, also compare Hand, Gesture, Pose and "
-                             "Face Detector with Google's C API on this host, "
-                             "CPU and GPU (the wheel does not run them on the "
-                             "Linux GPU)")
+                        help="On Linux, also compare Hand, Gesture, Pose (and "
+                             "its masks) and Face Detector with Google's C API "
+                             "on this host, CPU and GPU (the wheel does not "
+                             "run them on the Linux GPU)")
     parser.add_argument("--image-tasks", action="store_true",
                         help="Also generate Image Classifier and Embedder references")
     parser.add_argument("--segmenter-tasks", action="store_true",
@@ -307,10 +309,13 @@ def main():
              + (HAND_FILES if landmarks else ())
              + (IMAGE_FILES if "image" in groups else ())
              + (SEGMENTER_FILES if "segmenter" in groups else ()))
-    # The tasks the package offers on this GPU: no Holistic on either (its
-    # blendshapes model does not open on GPU), no embedder on Linux (aborts),
-    # and Pose without masks (Metal fails; OpenGL ES returns 8-bit RGBA
-    # masks).
+    # The tasks the reference wheel runs on this GPU: no Holistic on either
+    # (its blendshapes model does not open on GPU), no embedder on Linux
+    # (aborts), and Pose without masks. The wheel predates Google's 1.3.0
+    # fixes for Pose's GPU masks (before them Metal failed and OpenGL ES
+    # returned 8-bit RGBA images), so it has none to compare with: on Linux
+    # c_api_references() makes them with the pinned library, and on macOS
+    # landmark_tasks_test.dart checks them without a GPU reference.
     from cpu_reference import host_target as _host
     on_metal = _host() == "macos/arm64"
     generator_arguments = {

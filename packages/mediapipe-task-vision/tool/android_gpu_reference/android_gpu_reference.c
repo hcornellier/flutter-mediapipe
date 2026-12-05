@@ -4,11 +4,15 @@
 // CPU or the GPU. The Android GPU references in test/fixtures/android_gpu/
 // come from it; see prepare_android_gpu_reference.sh and that folder's
 // README. On Linux, tool/prepare_gpu_reference.py --c-api-tasks builds and
-// runs it for test/linux_c_api_gpu_test.dart.
+// runs it for test/linux_c_api_gpu_test.dart, with `pose-masks`.
 //
-// usage: android_gpu_reference <cpu|gpu> <models dir> <samples dir>
+// usage: android_gpu_reference <cpu|gpu> <models dir> <samples dir> [pose-masks]
 // Prints one JSON object on stdout. The images are decoded by Google's own
-// loader (MpImageCreateFromFile), as VisionImage.fromFile does.
+// loader (MpImageCreateFromFile), as VisionImage.fromFile does. `pose-masks`
+// adds "pose_masks": Pose Landmarker again with its segmentation masks, each
+// mask as its size, minimum, maximum, mean and the samples the package's
+// suites take (every 17th row, every 19th column). The Android references
+// were made without it and leave it out.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -137,7 +141,43 @@ static void hand(const char* models, const char* samples, int gpu,
   MpImageFree(image);
 }
 
-static void pose(const char* models, const char* samples, int gpu) {
+// One float32 confidence per pixel, as the API promises on every delegate.
+static void mask(MpImagePtr image) {
+  int width = MpImageGetWidth(image);
+  int height = MpImageGetHeight(image);
+  if (width < 1 || height < 1 || MpImageGetChannels(image) != 1 ||
+      MpImageGetByteDepth(image) != 4) {
+    fprintf(stderr,
+            "android_gpu_reference: pose mask is %dx%d, %d channels of %d "
+            "bytes, not one float32 channel\n",
+            width, height, MpImageGetChannels(image),
+            MpImageGetByteDepth(image));
+    exit(2);
+  }
+  const float* data = NULL;
+  char* err = NULL;
+  int s = MpImageDataFloat32(image, &data, &err);
+  if (s) fail("pose mask data", s, err);
+  float minimum = data[0];
+  float maximum = data[0];
+  double sum = 0;
+  for (long i = 0; i < (long)width * height; ++i) {
+    if (data[i] < minimum) minimum = data[i];
+    if (data[i] > maximum) maximum = data[i];
+    sum += data[i];
+  }
+  printf("{\"width\":%d,\"height\":%d,\"minimum\":%.9g,\"maximum\":%.9g,"
+         "\"mean\":%.17g,\"samples\":[",
+         width, height, minimum, maximum, sum / ((double)width * height));
+  for (int y = 0; y < height; y += 17) {
+    for (int x = 0; x < width; x += 19) {
+      printf("%s%.9g", (x || y) ? "," : "", data[(long)y * width + x]);
+    }
+  }
+  printf("]}");
+}
+
+static void pose(const char* models, const char* samples, int gpu, int masks) {
   char path[1024];
   char* err = NULL;
   MpImagePtr image = load(samples, "pose.jpg");
@@ -149,18 +189,29 @@ static void pose(const char* models, const char* samples, int gpu) {
   o.num_poses = 1;
   o.min_pose_detection_confidence = o.min_pose_presence_confidence =
       o.min_tracking_confidence = 0.5f;
+  o.output_segmentation_masks = masks;
   MpPoseLandmarkerPtr task = NULL;
   int s = MpPoseLandmarkerCreate(&o, &task, &err);
   if (s) fail("pose create", s, err);
   MpPoseLandmarkerResult r;
   s = MpPoseLandmarkerDetectImage(task, image, NULL, &r, &err);
   if (s) fail("pose detect", s, err);
-  printf("\"pose\":{\"sample\":\"pose.jpg\",\"poses\":[");
+  printf("\"%s\":{\"sample\":\"pose.jpg\",\"poses\":[",
+         masks ? "pose_masks" : "pose");
   for (uint32_t i = 0; i < r.pose_landmarks_count; ++i) {
     printf("%s", i ? "," : "");
     landmarks(&r.pose_landmarks[i]);
   }
-  printf("]}");
+  printf("]");
+  if (masks) {
+    printf(",\"masks\":[");
+    for (uint32_t i = 0; i < r.segmentation_masks_count; ++i) {
+      printf("%s", i ? "," : "");
+      mask(r.segmentation_masks[i]);
+    }
+    printf("]");
+  }
+  printf("}");
   MpPoseLandmarkerCloseResult(&r);
   MpPoseLandmarkerClose(task, NULL);
   MpImageFree(image);
@@ -203,8 +254,11 @@ static void face(const char* models, const char* samples, int gpu) {
 }
 
 int main(int argc, char** argv) {
-  if (argc != 4 || (strcmp(argv[1], "cpu") && strcmp(argv[1], "gpu"))) {
-    fprintf(stderr, "usage: %s <cpu|gpu> <models dir> <samples dir>\n",
+  int masks = argc == 5 && strcmp(argv[4], "pose-masks") == 0;
+  if ((argc != 4 && !masks) ||
+      (strcmp(argv[1], "cpu") && strcmp(argv[1], "gpu"))) {
+    fprintf(stderr,
+            "usage: %s <cpu|gpu> <models dir> <samples dir> [pose-masks]\n",
             argv[0]);
     return 1;
   }
@@ -217,9 +271,13 @@ int main(int argc, char** argv) {
   printf(",");
   hand(argv[2], argv[3], gpu, 1);
   printf(",");
-  pose(argv[2], argv[3], gpu);
+  pose(argv[2], argv[3], gpu, 0);
   printf(",");
   face(argv[2], argv[3], gpu);
+  if (masks) {
+    printf(",");
+    pose(argv[2], argv[3], gpu, 1);
+  }
   printf("}\n");
   return 0;
 }

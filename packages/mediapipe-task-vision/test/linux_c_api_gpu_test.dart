@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:mediapipe_vision/mediapipe_vision.dart';
 import 'package:test/test.dart';
 
+import 'support/pose_masks.dart';
+
 // Hand Landmarker, Gesture Recognizer, Pose Landmarker and Face Detector on
 // Linux's GPU, which Google's 1.3.0 Linux library runs on its statically
 // linked LiteRT GPU accelerator (OpenGL ES). Google's reference wheel does not
@@ -13,6 +15,12 @@ import 'package:test/test.dart';
 // (tool/android_gpu_reference/android_gpu_reference.c, built for this host by
 // tool/prepare_gpu_reference.py --c-api-tasks), as on Android
 // (gallery/integration_test/sdk_android_gpu_test.dart).
+//
+// Pose Landmarker's segmentation masks are compared the same way. On this
+// GPU Google's library computes the mask in 8 bits and returns it as floats,
+// 256 levels, and its edge sits up to a few pixels from the CPU mask's, so
+// the two delegates' masks differ by far more than the package differs from
+// Google's output for either (VISION_TASKS_STATUS.md, [d]).
 
 /// Google's outputs on this host: `cpu.json` and `gpu.json`.
 final _referenceDir = Platform.environment['MEDIAPIPE_C_API_REFERENCE_DIR'];
@@ -79,6 +87,18 @@ void main() {
       timeout: const Timeout(Duration(minutes: 10)),
     );
   }
+
+  // The C API reference holds one image. VIDEO mode, which LIVE_STREAM runs
+  // on too, is checked without a reference.
+  test(
+    'Linux pose masks on the GPU in VIDEO mode',
+    skip: skip,
+    () => expectPoseMasksInVideo(
+      'models/pose_landmarker_lite.task',
+      Delegate.gpu,
+    ),
+    timeout: const Timeout(Duration(minutes: 10)),
+  );
 }
 
 /// One task's comparable output: numbers (landmarks, keypoints, scores),
@@ -116,6 +136,27 @@ List<double> _landmarkNumbers(Object? list) => [
 List<double> _points(List<NormalizedLandmark> points) => [
   for (final p in points) ...[p.x, p.y, p.z],
 ];
+
+/// A mask as the C program prints it: minimum, maximum, mean, then every
+/// 17th row's every 19th value.
+List<double> _maskNumbers(ConfidenceMask mask) {
+  final values = mask.confidence;
+  var minimum = double.infinity;
+  var maximum = double.negativeInfinity;
+  var sum = 0.0;
+  for (final value in values) {
+    minimum = math.min(minimum, value);
+    maximum = math.max(maximum, value);
+    sum += value;
+  }
+  return [
+    minimum,
+    maximum,
+    sum / values.length,
+    for (var y = 0; y < mask.height; y += 17)
+      for (var x = 0; x < mask.width; x += 19) values[y * mask.width + x],
+  ];
+}
 
 final _subjects = [
   _Subject(
@@ -249,6 +290,53 @@ final _subjects = [
           [for (final pose in r.poseLandmarks) ..._points(pose)],
           const [],
           const [],
+        );
+      } finally {
+        await task.dispose();
+      }
+    },
+  ),
+  _Subject(
+    name: 'pose_masks',
+    read: (json) {
+      final output = json! as Map;
+      final masks = (output['masks'] as List).cast<Map>();
+      return _Values(
+        [
+          for (final pose in output['poses'] as List) ..._landmarkNumbers(pose),
+          for (final mask in masks) ...[
+            for (final name in ['minimum', 'maximum', 'mean'])
+              (mask[name] as num).toDouble(),
+            for (final sample in mask['samples'] as List)
+              (sample as num).toDouble(),
+          ],
+        ],
+        const [],
+        // A mask's size is exact.
+        [for (final mask in masks) '${mask['width']}x${mask['height']}'],
+      );
+    },
+    run: (delegate) async {
+      final task = await PoseLandmarker.create(
+        PoseLandmarkerOptions(
+          modelPath: 'models/pose_landmarker_lite.task',
+          delegate: delegate,
+          outputSegmentationMasks: true,
+        ),
+      );
+      try {
+        final r = await task.detect(
+          VisionImage.fromFile('$_fixtures/landmark_tasks/pose.jpg'),
+        );
+        expectPoseMask(r, reason: delegate.name);
+        final masks = r.segmentationMasks!;
+        return _Values(
+          [
+            for (final pose in r.poseLandmarks) ..._points(pose),
+            for (final mask in masks) ..._maskNumbers(mask),
+          ],
+          const [],
+          [for (final mask in masks) '${mask.width}x${mask.height}'],
         );
       } finally {
         await task.dispose();
