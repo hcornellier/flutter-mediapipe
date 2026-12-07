@@ -16,6 +16,13 @@ import 'support/pose_masks.dart';
 // tool/prepare_gpu_reference.py --c-api-tasks), as on Android
 // (gallery/integration_test/sdk_android_gpu_test.dart).
 //
+// Holistic Landmarker and Image Embedder are compared the same way. Google's
+// reference wheel predates the 1.3.0 library that runs them on LiteRT's GPU
+// accelerator: its GPU failed to open Holistic's blendshapes model and
+// aborted the embedder (VISION_TASKS_STATUS.md, [e] and [f]). Holistic is
+// checked on a portrait, whose off-frame pose landmarks are far apart between
+// the two delegates as Pose Landmarker's are, and on a full body with hands.
+//
 // Pose Landmarker's segmentation masks are compared the same way. On this
 // GPU Google's library computes the mask in 8 bits and returns it as floats,
 // 256 levels, and its edge sits up to a few pixels from the CPU mask's, so
@@ -394,4 +401,125 @@ final _subjects = [
       }
     },
   ),
+  _holistic('holistic', 'face_detection/landmark-ex1.jpg'),
+  _holistic('holistic_pose', 'landmark_tasks/pose.jpg'),
+  _embedder('embedder', quantize: false),
+  _embedder('embedder_quantized', quantize: true),
 ];
+
+/// Holistic Landmarker with the package's defaults, its face blendshapes and
+/// its pose mask, a new task for each image as in the C program (Google's
+/// IMAGE mode carries state between calls). Its labels pin each part's size
+/// and the blendshapes' names, so a part that goes missing on one delegate
+/// fails as a shape difference, not a number.
+_Subject _holistic(String name, String fixture) => _Subject(
+  name: name,
+  read: (json) {
+    final output = json! as Map;
+    final mask = output['mask'] as Map?;
+    final blendshapes = (output['blendshapes'] as List).cast<Map>();
+    return _Values(
+      [
+        for (final part in ['face', 'pose', 'left_hand', 'right_hand'])
+          ..._landmarkNumbers(output[part]),
+        for (final c in blendshapes) (c['score'] as num).toDouble(),
+        if (mask != null) ...[
+          for (final key in ['minimum', 'maximum', 'mean'])
+            (mask[key] as num).toDouble(),
+          for (final sample in mask['samples'] as List)
+            (sample as num).toDouble(),
+        ],
+      ],
+      const [],
+      [
+        for (final part in ['face', 'pose', 'left_hand', 'right_hand'])
+          '$part:${(output[part] as List).length}',
+        for (final c in blendshapes) c['name'] as String,
+        mask == null ? 'no mask' : '${mask['width']}x${mask['height']}',
+      ],
+    );
+  },
+  run: (delegate) async {
+    final task = await HolisticLandmarker.create(
+      HolisticLandmarkerOptions(
+        modelPath: 'models/holistic_landmarker.task',
+        delegate: delegate,
+        outputFaceBlendshapes: true,
+        outputPoseSegmentationMask: true,
+      ),
+    );
+    try {
+      final r = await task.detect(VisionImage.fromFile('$_fixtures/$fixture'));
+      final mask = r.poseSegmentationMask;
+      final parts = {
+        'face': r.faceLandmarks,
+        'pose': r.poseLandmarks,
+        'left_hand': r.leftHandLandmarks,
+        'right_hand': r.rightHandLandmarks,
+      };
+      final blendshapes = r.faceBlendshapes ?? const [];
+      return _Values(
+        [
+          for (final points in parts.values) ..._points(points),
+          for (final c in blendshapes) c.score,
+          if (mask != null) ..._maskNumbers(mask),
+        ],
+        const [],
+        [
+          for (final MapEntry(:key, :value) in parts.entries)
+            '$key:${value.length}',
+          for (final c in blendshapes) c.categoryName ?? '',
+          mask == null ? 'no mask' : '${mask.width}x${mask.height}',
+        ],
+      );
+    } finally {
+      await task.dispose();
+    }
+  },
+);
+
+/// Image Embedder on the portrait: the model's floats, or L2-normalized
+/// bytes, which must match Google's exactly (the same library on the same
+/// host rounds them the same way).
+_Subject _embedder(String name, {required bool quantize}) => _Subject(
+  name: name,
+  read: (json) {
+    final embeddings = (json! as Map)['embeddings'] as List;
+    return _Values(
+      [
+        for (final e in embeddings)
+          for (final value in e as List) (value as num).toDouble(),
+      ],
+      const [],
+      [for (final e in embeddings) '${(e as List).length} values'],
+    );
+  },
+  run: (delegate) async {
+    final task = await ImageEmbedder.create(
+      ImageEmbedderOptions(
+        modelPath: 'models/mobilenet_v3_small.tflite',
+        delegate: delegate,
+        l2Normalize: quantize,
+        quantize: quantize,
+      ),
+    );
+    try {
+      final r = await task.embed(
+        VisionImage.fromFile('$_fixtures/face_detection/landmark-ex1.jpg'),
+      );
+      final vectors = [
+        for (final e in r.embeddings)
+          quantize
+              ? [for (final b in e.quantizedEmbedding!) b.toDouble()]
+              : [for (final f in e.floatEmbedding!) f.toDouble()],
+      ];
+      return _Values(
+        [for (final v in vectors) ...v],
+        const [],
+        [for (final v in vectors) '${v.length} values'],
+      );
+    } finally {
+      await task.dispose();
+    }
+  },
+);

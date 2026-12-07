@@ -151,7 +151,9 @@ def test_root(destination, groups):
         tests.append("linux_c_api_gpu_test.dart")
         for model, task in (("hand_landmarker.task", "hand_landmarker"),
                             ("gesture_recognizer.task", "gesture_recognizer"),
-                            ("pose_landmarker_lite.task", "pose_landmarker")):
+                            ("pose_landmarker_lite.task", "pose_landmarker"),
+                            ("holistic_landmarker.task", "holistic_landmarker"),
+                            ("mobilenet_v3_small.tflite", "image_embedder")):
             if model not in models:
                 models.append(model)
             if task not in tasks:
@@ -186,15 +188,16 @@ hooks:
 
 def c_api_references(output, target, env):
     """Writes Google's own CPU and GPU outputs for Hand Landmarker, Gesture
-    Recognizer, Pose Landmarker (alone and with its segmentation masks) and
-    Face Detector on this Linux host to [output]/c_api, through Google's C
-    API alone: the program is
+    Recognizer, Pose Landmarker (alone and with its segmentation masks), Face
+    Detector, Holistic Landmarker and Image Embedder on this Linux host to
+    [output]/c_api, through Google's C API alone: the program is
     tool/android_gpu_reference/android_gpu_reference.c, with no Dart and no
     package code, linked against the library the package pins.
 
-    Google's reference wheel does not run these four on the Linux GPU ("Some
-    ops are not accelerated"), so test/linux_c_api_gpu_test.dart compares the
-    package with these, as sdk_android_gpu_test.dart does on Android.
+    Google's reference wheel does not run these on the Linux GPU ("Some ops
+    are not accelerated"; Holistic's blendshapes model would not open and the
+    embedder aborted), so test/linux_c_api_gpu_test.dart compares the package
+    with these, as sdk_android_gpu_test.dart does on Android.
     """
     arch = {"linux/x64": "linux_x86_64", "linux/arm64": "linux_arm64"}[target]
     core = REPO / "packages/mediapipe-core"
@@ -284,12 +287,14 @@ def main():
                              "checkout whose hand model is present")
     parser.add_argument("--landmark-tasks", action="store_true",
                         help="Also generate Hand, Gesture and Pose Landmarker "
-                             "references (Holistic has no GPU path)")
+                             "references (the wheel runs no Holistic GPU; "
+                             "--c-api-tasks covers it on Linux)")
     parser.add_argument("--c-api-tasks", action="store_true",
                         help="On Linux, also compare Hand, Gesture, Pose (and "
-                             "its masks) and Face Detector with Google's C API "
-                             "on this host, CPU and GPU (the wheel does not "
-                             "run them on the Linux GPU)")
+                             "its masks), Face Detector, Holistic and Image "
+                             "Embedder with Google's C API on this host, CPU "
+                             "and GPU (the wheel does not run them on the "
+                             "Linux GPU)")
     parser.add_argument("--image-tasks", action="store_true",
                         help="Also generate Image Classifier and Embedder references")
     parser.add_argument("--segmenter-tasks", action="store_true",
@@ -310,13 +315,14 @@ def main():
              + (IMAGE_FILES if "image" in groups else ())
              + (SEGMENTER_FILES if "segmenter" in groups else ()))
     # The tasks this GPU's references cover: no Holistic on either and no
-    # embedder on Linux, which the package does not offer there
-    # (VISION_TASKS_STATUS.md, [e] and [f]), and Pose without masks. The
-    # wheel predates Google's 1.3.0
-    # fixes for Pose's GPU masks (before them Metal failed and OpenGL ES
-    # returned 8-bit RGBA images), so it has none to compare with: on Linux
-    # c_api_references() makes them with the pinned library, and on macOS
-    # landmark_tasks_test.dart checks them without a GPU reference.
+    # embedder on Linux, and Pose without masks. The wheel predates Google's
+    # 1.3.0 library: its GPU failed to open Holistic's blendshapes model and
+    # aborted the embedder on OpenGL ES (VISION_TASKS_STATUS.md, [e] and [f]),
+    # and it predates the fixes for Pose's GPU masks (before them Metal failed
+    # and OpenGL ES returned 8-bit RGBA images). On Linux c_api_references()
+    # makes all three with the pinned library; on macOS, where the package
+    # offers no Holistic GPU, landmark_tasks_test.dart checks Pose's masks
+    # without a GPU reference.
     from cpu_reference import host_target as _host
     on_metal = _host() == "macos/arm64"
     generator_arguments = {
