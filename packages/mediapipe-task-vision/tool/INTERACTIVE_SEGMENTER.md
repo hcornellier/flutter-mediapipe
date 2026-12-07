@@ -187,9 +187,11 @@ context and fails to compile its shader, in both the 1.0.0 and 1.0.1 runtimes.
 This was reproduced using the official Python API with valid RGBA input outside
 the sandbox. Google's 1.2.3 macOS wheel creates a GPU segmenter, but it answers
 with a 4-channel 8-bit image instead of a confidence mask. On Linux,
-Google's 1.0.1 wheel aborted on a stroke; its 1.3.0 library did not, in a
-first test on Mesa's software renderer, and the package keeps the CPU there
-until that is validated (`VISION_TASKS_STATUS.md`, [g]).
+Google's 1.0.1 wheel aborted on a stroke. Its 1.3.0 library does not, but its
+GPU path returns different masks from its CPU path for negative drags,
+unfinished lassos and a lasso with a negative stroke (intersection over union
+0 to 0.63 on this suite's cases), so the package keeps the CPU there
+(`VISION_TASKS_STATUS.md`, [g]).
 Enabling Metal for the face tasks does not repair this separate stroke graph.
 There is no silent CPU fallback and no modified substitute pipeline.
 

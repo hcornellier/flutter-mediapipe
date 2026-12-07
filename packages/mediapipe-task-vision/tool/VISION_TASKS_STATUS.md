@@ -36,10 +36,10 @@ have no home in `tool/coverage/matrix.json` yet, so they are kept by hand.
 | Hand Landmarker | WebGL | Metal | GPU [l] | Metal [h] | GL ES [k] | CPU |
 | Pose Landmarker | WebGL | Metal | GPU [l] | Metal [h] [d] | GL ES [k] [d] | CPU |
 | Gesture Recognizer | WebGL | Metal | GPU [l] | Metal [h] | GL ES [k] | CPU |
-| Holistic Landmarker | WebGL | CPU [e] | CPU [e] | CPU [e] | CPU [e] | CPU |
+| Holistic Landmarker | WebGL | CPU [e] | CPU [e] | CPU [e] | GL ES [e] | CPU |
 | Object Detector | WebGL | Metal | GPU | Metal [h] | GL ES | CPU |
 | Image Classifier | WebGL | Metal | GPU | Metal [h] | GL ES | CPU |
-| Image Embedder | WebGL | Metal | GPU | Metal [h] | CPU [f] | CPU |
+| Image Embedder | WebGL | Metal | GPU | Metal [h] | GL ES [f] | CPU |
 | Image Segmenter | WebGL | Metal | CPU [j] | Metal [h] | GL ES | CPU |
 | Interactive Segmenter (strokes) | WebGL | CPU | CPU | CPU [g] | CPU [g] | ✗ [b] |
 
@@ -95,9 +95,9 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   (`tool/prepare_gpu_reference.py --test`): Face Landmarker, Object
   Detector, Image Classifier and Image Segmenter against the pinned wheel's
   GPU output on the same runner, within the bounds measured there
-  (`test/fixtures/linux_gl/tolerances.json`), and Hand, Pose, Gesture and
-  Face Detector against Google's C API on the same runner [i] [k], Pose
-  with its segmentation masks too [d]. The gallery runs Face Landmarker,
+  (`test/fixtures/linux_gl/tolerances.json`), and Hand, Pose, Gesture,
+  Face Detector, Holistic and Image Embedder against Google's C API on the
+  same runner [i] [k] [e] [f], Pose with its segmentation masks too [d]. The gallery runs Face Landmarker,
   Hand Landmarker and Face Detector on that GPU inside a Flutter app. A
   physical GPU run is pending.
 
@@ -141,39 +141,54 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   tested: the 1.0.1 Linux wheel (September 25, 2026), the 1.1.0 macOS wheel,
   the pre-release 1.1.0 iOS library on an iPhone 15 Pro and the Android
   library on a Pixel 8a (all October 7, 2026; `upstream-issues.md` in git
-  history at `44b99b6`). No later test is recorded until 1.3.0, and then
-  only Linux:
-  - Linux: with 1.3.0 the graph opened and ran on the GPU, on Mesa's
-    software renderer on one x64 host (December 5, 2026; Google's C API,
-    and the package with its refusal lifted), with blendshapes and the pose
-    mask, in IMAGE and VIDEO mode. Against the CPU, face landmarks were
-    within 0.0084 and the mask's intersection over union was 0.95 to 0.98;
-    blendshape scores were up to 0.18 apart, and on a portrait the pose
-    landmarks were up to 1.29 apart, which is not explained yet. The package
-    still offers the CPU only: that difference, arm64 and a physical GPU
-    come first.
+  history at `44b99b6`). Google then ran the blendshapes model on the CPU
+  whenever the graph runs on the GPU (October 23, 2026, a change quoting the
+  Pixel 8a's error), and its 1.3.0 library runs the rest of the graph on
+  LiteRT's GPU accelerator.
+  - Linux: since 0.6.1 the package offers the GPU. The tests compare it with
+    Google's C API on the same runner, x64 and arm64, with the blendshapes
+    and the pose mask, on a portrait (`landmark-ex1.jpg`) and on `pose.jpg`
+    [i]. Against the CPU, on Mesa's software renderer on one x64 host
+    (December 6, 2026), face landmarks were within 0.0046 (Face
+    Landmarker's within 0.016 on the same portrait), blendshape scores up to
+    0.18 apart (Face Landmarker's 0.12), and the mask, computed in 8 bits as
+    Pose's is [d], had an intersection over union of 0.95 to 0.98.
+    Holistic's pose landmarks are Pose Landmarker's: its pose model is Pose
+    Landmarker's lite model, and the two give the same landmarks on each
+    delegate, to 1e-7. On the portrait, whose right hand is out of the
+    frame, the GPU puts that wrist and its fingers up to 1.29 from where the
+    CPU does, with a presence of 0.02 to 0.03 (0.33 to 0.48 on the CPU);
+    Pose Landmarker does exactly the same, and its landmarks inside the
+    frame and visible are within 0.043. On `pose.jpg` the largest difference
+    is 0.0095. No physical GPU has run it.
   - macOS, iOS and Android: not tested on 1.3.0; the package offers the CPU
     only.
 - [f] Image Embedder on Linux's GPU. Google's 1.0.1 Linux wheel aborted the
-  process during its first embeds on OpenGL ES (September 25, 2026), and no
-  later test is recorded until 1.3.0. With 1.3.0 it did not abort: on Mesa's
-  software renderer on one x64 host (December 5, 2026; Google's C API, and
-  the package with its refusal lifted) it ran in IMAGE and VIDEO mode,
-  normalized and quantized. Its embedding of `landmark-ex1.jpg` has a cosine
-  of 0.9995 with the reference wheel's Metal embedding of it, and 0.9625
-  with the CPU's, where the wheel's own Metal and CPU embeddings have
-  0.9650. The package still offers the CPU only on Linux: arm64, a physical
-  GPU and a test that compares it come first.
+  process during its first embeds on OpenGL ES (September 25, 2026; glibc
+  reported a corrupted heap). Google's 1.3.0 library runs the embedder on
+  LiteRT's GPU accelerator instead (since November 21, 2026); no upstream
+  change names the crash. On Mesa's software renderer on one x64 host
+  (December 6, 2026) it ran 400 embeds under glibc's heap checking, in
+  IMAGE and VIDEO mode, as floats, normalized and quantized, with no error,
+  and every frame's embedding was the same. Its embedding of
+  `landmark-ex1.jpg` has a cosine of 0.9995 with the reference wheel's
+  Metal embedding of it, and 0.963 with the CPU's, where the wheel's own
+  Metal and CPU embeddings have 0.965. Since 0.6.1 the package offers it;
+  the tests compare it with Google's C API on the same runner, x64 and
+  arm64, as floats and quantized [i]. No physical GPU has run it.
 - [g] The stroke segmenter's GPU.
   - Linux: Google's 1.0.1 Linux wheel aborted the process on a stroke
-    (September 25, 2026), and no later test is recorded until 1.3.0. With
-    1.3.0 it did not abort: on Mesa's software renderer on one x64 host
-    (December 5, 2026; Google's C API, and the package with its refusal
-    lifted) it returned float masks, of 256 levels, for three stroke
-    histories and after a new image, with an intersection over union of
-    0.993 with the CPU's. A stroke took 3.6 to 4.0 s there, and 0.7 to
-    1.2 s on the CPU. The package still offers the CPU only: arm64 and a
-    physical GPU come first.
+    (September 25, 2026). Google's 1.3.0 library does not abort, but its GPU
+    path draws some strokes differently from its CPU path, so the masks
+    differ in kind, not by rounding. On Mesa's software renderer on one x64
+    host (December 6, 2026), through Google's C API, the package suite's 20
+    stateful cases gave masks whose intersection over union with the CPU's
+    1.3.0 goldens was 0.97 to 0.99 for taps, completed lassos and a new
+    image, but 0.62 and 0.63 for two negative drags, 0.61 for a lasso with a
+    negative stroke, and 0 for an unfinished lasso, which the GPU filled
+    whole. A second run gave the same masks bit for bit. The first stroke
+    after an image took 38 to 45 s there and later strokes 3.3 to 4.9 s,
+    against 0.7 to 1.1 s on the CPU. The package offers the CPU only.
   - macOS: Google's stroke shader asked for GLSL 330 in an OpenGL 2.1
     context and failed to compile (1.0.0, 1.0.1 and the 1.1.0 wheel), and
     the 1.2.3 wheel answered with a 4-channel 8-bit image. Not tested on

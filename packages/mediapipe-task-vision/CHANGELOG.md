@@ -58,18 +58,37 @@
     0.06759, its minimum and maximum were the same, and the largest
     difference among the 2,120 samples was 0.50 (0.80 against 0.30, on the
     silhouette's edge). No other Mac has run it.
-- On Linux, Image Embedder, Holistic Landmarker and Interactive Segmenter
-  still run on the CPU only, although all three ran on the GPU with Google's
-  1.3.0 library in a first test. They were kept off it because Google's
-  1.0.1 Linux runtime aborted on the first and the third and failed to open
-  the second, and no later run is recorded until now: on Mesa's software
-  renderer on one x64 host, 1.3.0 did none of that. One host is too little
-  to offer them on: arm64 and a physical GPU have not run them, no test
-  compares their GPU results yet, and Holistic's pose landmarks differed
-  from the CPU's on one image by an amount that is not explained. So 0.6.1
-  changes no behavior here, only the reasons the capability queries and the
-  status table give, which no longer say the runtime aborts
-  (`tool/VISION_TASKS_STATUS.md`, [e], [f] and [g]).
+- Image Embedder and Holistic Landmarker run on the GPU on Linux, x64 and
+  arm64. Up to 0.6.0 their capability queries offered only the CPU there,
+  and `create` threw a `RuntimeUnavailableException` for `Delegate.gpu`,
+  because Google's 1.0.1 Linux runtime aborted the embedder on OpenGL ES and
+  failed to open Holistic's face blendshapes model. Google's 1.3.0 library,
+  which 0.6.0 already runs, runs both on LiteRT's GPU accelerator, with
+  Holistic's blendshapes model on the CPU.
+  - CI compares both with Google's own C API on the same runner, on
+    GitHub's x64 and arm64 runners and Mesa's renamed software renderer, as
+    Hand, Pose, Gesture and Face Detector are
+    (`tool/prepare_gpu_reference.py --c-api-tasks`,
+    `test/linux_c_api_gpu_test.dart`): Holistic with its blendshapes and
+    pose mask on a portrait and a full body, the embedder as floats and
+    quantized. No physical Linux GPU was tested.
+  - Their GPU results differ from their CPU results as Google's do. The
+    embedder's GPU embedding of the test portrait has a cosine of 0.963 with
+    its CPU embedding, where Google's own Metal and CPU embeddings of it
+    have 0.965. Holistic's pose landmarks are Pose Landmarker's on each
+    delegate; on that portrait the GPU puts the off-frame right hand up to
+    1.29 from where the CPU does, both with a presence under 0.5, as Pose
+    Landmarker has done on Linux's GPU since 0.6.0. Its blendshape scores
+    differ by up to 0.18 and its mask is 8-bit, like Pose's.
+  - macOS, iOS and Android keep Holistic on the CPU: their GPUs failed to
+    open its blendshapes model when last tested, before 1.3.0
+    (`tool/VISION_TASKS_STATUS.md`, [e] and [f]).
+- On Linux, Interactive Segmenter still runs on the CPU only. Google's 1.0.1
+  Linux runtime aborted on a stroke on the GPU; its 1.3.0 library does not,
+  but its GPU path returns different masks from its CPU path for negative
+  drags, unfinished lassos and a lasso with a negative stroke, so the
+  capability query's reason now says that (`tool/VISION_TASKS_STATUS.md`,
+  [g]).
 - `third_party/README.md` says its NOTICE comes from the 1.3.0 build.
 - CI fills the vision hook tests' libraries from a SHA-256-checked cache
   before they run, and those tests get 5 minutes instead of 30 seconds: a
