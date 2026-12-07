@@ -293,13 +293,12 @@ void main() {
       (gestureRecognizerCapabilitiesForPlatform, true),
       (imageClassifierCapabilitiesForPlatform, true),
       (imageSegmenterCapabilitiesForPlatform, true),
-      // Not offered yet: Google's 1.0.1 Linux runtime aborted the embedder
-      // on the GPU, and 1.3.0 ran it in a first test that is not validated.
-      (imageEmbedderCapabilitiesForPlatform, false),
-      // Not offered on either: Google's runtimes failed to open Holistic's
-      // blendshapes model on the GPU when last tested (1.0.1 on Linux, 1.1.0
-      // on macOS); 1.3.0 ran it on Linux in a first test, not validated.
-      (holisticLandmarkerCapabilitiesForPlatform, false),
+      // Google's 1.3.0 Linux library runs the embedder on LiteRT's GPU
+      // accelerator; its 1.0.1 runtime aborted on TensorFlow Lite's.
+      (imageEmbedderCapabilitiesForPlatform, true),
+      // Linux runs Holistic on the GPU with 1.3.0, its blendshapes model on
+      // the CPU; macOS was last tested on 1.1.0, which failed to open it.
+      (holisticLandmarkerCapabilitiesForPlatform, true),
       // Face Detector's GPU inference runs on LiteRT too, as theirs does.
       (faceDetectorCapabilitiesForPlatform, true),
       (faceLandmarkerCapabilitiesForPlatform, true),
@@ -313,9 +312,17 @@ void main() {
     }
     expect(
       holisticLandmarkerCapabilitiesForPlatform(
-        linux,
+        macos,
       ).unavailableReasons[Delegate.gpu],
       contains('face blendshapes model'),
+    );
+    // The stroke segmenter stays on the CPU on Linux: Google's GPU path
+    // returns different masks for some strokes (VISION_TASKS_STATUS.md, [g]).
+    final strokes = interactiveSegmenterCapabilitiesForPlatform(linux);
+    expect(strokes.supportedDelegates, {Delegate.cpu});
+    expect(
+      strokes.unavailableReasons[Delegate.gpu],
+      contains('different masks'),
     );
   });
 
