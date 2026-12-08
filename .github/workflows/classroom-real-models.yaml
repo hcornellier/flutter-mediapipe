@@ -195,19 +195,14 @@ jobs:
           path: build/classroom/
 
   web:
-    if: (github.event_name == 'workflow_dispatch' && contains(inputs.jobs, 'web')) || contains(github.event.head_commit.message, '[web]')
+    if: (github.event_name == 'workflow_dispatch' && contains(inputs.jobs, 'web')) || contains(github.event.head_commit.message, '[web]') || contains(github.event.head_commit.message, '[web26]')
     name: web ${{ matrix.os }} (Chromium, WebKit)
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Linux has only SwiftShader (about 20 s an embedding), so 440M only.
-          - os: ubuntu-24.04
-            browsers: chromium,webkit
-            models: embeddinggemma-2-text-vision-440m.litertlm
-          - os: macos-15
-            browsers: safari,webkit,webkit-headed,chromium
-            models: embeddinggemma-2-text-vision-440m.litertlm,embeddinggemma-2-740m.litertlm
+        # Linux has only SwiftShader, so 440M only there. Safari on macOS 15
+        # exposes no WebGPU, so a commit naming [web26] runs macOS 26 alone.
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[web26]') && '[{"os":"macos-26","browsers":"safari,webkit,chromium","models":"embeddinggemma-2-text-vision-440m.litertlm,embeddinggemma-2-740m.litertlm"}]' || '[{"os":"ubuntu-24.04","browsers":"chromium,webkit","models":"embeddinggemma-2-text-vision-440m.litertlm"},{"os":"macos-15","browsers":"safari,webkit,webkit-headed,chromium","models":"embeddinggemma-2-text-vision-440m.litertlm,embeddinggemma-2-740m.litertlm"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
