@@ -1,0 +1,265 @@
+name: Classroom real models (test branch)
+
+# TEST BRANCH ONLY (test/classroom-real-models), dispatched by hand: the real
+# EmbeddingGemma 2 models through mediapipe_retrieval's Universal Embedder and
+# Semantic Retriever on an Android emulator, an iOS simulator, and Google's
+# browser runtime in Chromium and WebKit (Playwright) on Linux and macOS.
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: Jobs to run (android-x64, android-arm64, ios, web), comma-separated
+        default: android-x64,android-arm64,ios,web
+      models:
+        description: Models for the phones, comma-separated (embedding_gemma_2_text_vision, embedding_gemma_2)
+        default: embedding_gemma_2_text_vision,embedding_gemma_2
+      web-models:
+        description: Model files for the browsers, comma-separated
+        default: embeddinggemma-2-text-vision-440m.litertlm
+
+concurrency:
+  group: classroom-real-models-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-x64:
+    if: contains(inputs.jobs, 'android-x64')
+    name: Android emulator x86_64 (API 35, 4 GB)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/free-runner-disk
+      - uses: ./.github/actions/setup
+        with:
+          linux-profile: ffi
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Prepare the gallery with the retrieval tasks only
+        run: |
+          dart run tool/gallery_builder/bin/prepare_gallery.dart --target android/x64 \
+            --tasks universal_embedder,semantic_retriever
+          cd gallery && flutter pub get
+      - name: Enable Android emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Download the Android 35 system image
+        run: |
+          image='system-images;android-35;google_apis;x86_64'
+          for attempt in 1 2 3 4; do
+            sdkmanager --install "$image" && exit 0
+            sleep 20
+          done
+          exit 1
+      - uses: ./.github/actions/android-ndk
+      - uses: ./.github/actions/gradle-plugin-repositories
+      - name: Real EmbeddingGemma 2 on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tool/classroom_probe/run_device.sh emulator-5554 ${{ inputs.models }} android
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: classroom-android-x64
+          path: build/classroom/
+
+  # Hosted arm64 Linux runners: an arm64 system image needs KVM there.
+  android-arm64:
+    if: contains(inputs.jobs, 'android-arm64')
+    name: Android emulator arm64 (probe)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: KVM and emulator availability on this runner
+        id: probe
+        run: |
+          uname -a
+          ls -l /dev/kvm || echo "::warning::No /dev/kvm on ubuntu-24.04-arm"
+          grep -c processor /proc/cpuinfo
+          if [ -e /dev/kvm ]; then echo "kvm=true" >> "$GITHUB_OUTPUT"; else echo "kvm=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.probe.outputs.kvm == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - if: steps.probe.outputs.kvm == 'true'
+        uses: ./.github/actions/setup
+        with:
+          linux-profile: ffi
+      - if: steps.probe.outputs.kvm == 'true'
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: steps.probe.outputs.kvm == 'true'
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - if: steps.probe.outputs.kvm == 'true'
+        name: Emulator package and arm64 image for a Linux arm64 host
+        run: |
+          sudo chmod 666 /dev/kvm
+          sdkmanager --list 2>/dev/null | grep -E '^\s*(emulator|system-images;android-35;google_apis;arm64)' | head
+          sdkmanager --install emulator 'system-images;android-35;google_apis;arm64-v8a'
+          file "$ANDROID_HOME/emulator/emulator" || true
+      - if: steps.probe.outputs.kvm == 'true'
+        name: Prepare the gallery with the retrieval tasks only
+        run: |
+          dart run tool/gallery_builder/bin/prepare_gallery.dart --target android/arm64 \
+            --tasks universal_embedder,semantic_retriever
+          cd gallery && flutter pub get
+      - if: steps.probe.outputs.kvm == 'true'
+        uses: ./.github/actions/android-ndk
+      - if: steps.probe.outputs.kvm == 'true'
+        name: Real EmbeddingGemma 2 on the arm64 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tool/classroom_probe/run_device.sh emulator-5554 embedding_gemma_2_text_vision android
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && steps.probe.outputs.kvm == 'true'
+        with:
+          name: classroom-android-arm64
+          path: build/classroom/
+
+  ios:
+    if: contains(inputs.jobs, 'ios')
+    name: iOS simulator arm64
+    runs-on: macos-15
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+      - name: Make flutter test wait for the simulator log reader
+        run: python3 -B tool/ci/patch_flutter_simulator_launch.py
+      - name: Prepare the gallery with the retrieval tasks only
+        run: |
+          dart run tool/gallery_builder/bin/prepare_gallery.dart --target ios-simulator/arm64 \
+            --tasks universal_embedder,semantic_retriever
+          cd gallery && flutter pub get
+      - name: Boot an installed iPhone simulator
+        id: simulator
+        run: |
+          device=$(python3 - <<'PY'
+          import json, subprocess
+          devices = json.loads(subprocess.check_output(
+              ['xcrun', 'simctl', 'list', 'devices', 'available', '--json'], text=True))['devices']
+          candidates = [(runtime, d) for runtime, entries in devices.items() if '.iOS-' in runtime
+                        for d in entries if d['name'].startswith('iPhone')]
+          if not candidates:
+              raise SystemExit('No installed iPhone simulator runtime')
+          runtime, d = candidates[0]
+          import sys
+          print(f"{runtime} {d['name']}", file=sys.stderr)
+          print(d['udid'])
+          PY
+          )
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          echo "device=$device" >> "$GITHUB_OUTPUT"
+          sysctl hw.memsize hw.ncpu machdep.cpu.brand_string || true
+      - name: Real EmbeddingGemma 2 on the simulator
+        run: bash tool/classroom_probe/run_device.sh "${{ steps.simulator.outputs.device }}" ${{ inputs.models }} ios
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: classroom-ios
+          path: build/classroom/
+
+  web:
+    if: contains(inputs.jobs, 'web')
+    name: web ${{ matrix.os }} (Chromium, WebKit)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Playwright for Python, Chromium and WebKit
+        run: |
+          python3 -m venv build/pw
+          build/pw/bin/pip install -q playwright
+          build/pw/bin/pip show playwright | head -2
+          if [ "$RUNNER_OS" = Linux ]; then
+            build/pw/bin/playwright install --with-deps chromium webkit
+          else
+            build/pw/bin/playwright install chromium webkit
+          fi
+      - name: Google's browser runtime, as mediapipe_retrieval pins it
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('packages/mediapipe-task-retrieval/assets/runtime.json'))['version'])")
+          mkdir -p build/rt && cd build/rt
+          npm pack "@mediapipe/tasks-retrieval@$version"
+          tar xzf mediapipe-tasks-retrieval-$version.tgz
+          cd package && python3 - <<'PY'
+          import base64, hashlib, json
+          pins = json.load(open('../../../packages/mediapipe-task-retrieval/assets/runtime.json'))['sha384']
+          for name, want in pins.items():
+              got = base64.b64encode(hashlib.sha384(open(name, 'rb').read()).digest()).decode()
+              assert got == want, f'{name}: {got} != {want}'
+              print('sha384 ok', name)
+          PY
+      - name: The EmbeddingGemma 2 models, checked against their pins
+        env:
+          WEB_MODELS: ${{ inputs.web-models }}
+        run: |
+          mkdir -p build/models && cd build/models
+          for f in ${WEB_MODELS//,/ }; do
+            case $f in
+              embeddinggemma-2-text-vision-440m.litertlm)
+                url=https://huggingface.co/litert-community/embeddinggemma-2-text-vision-440m-litert-lm/resolve/e301f74d5551b0c2641bd5cb4652a76239d5c5f8/embeddinggemma-2-text-vision-440m.litertlm
+                sum=92dcbea108899e5d6e30d919b0744f90d9967e80c67a4ab5503ac16d54f62eb0 ;;
+              embeddinggemma-2-740m.litertlm)
+                url=https://huggingface.co/litert-community/embeddinggemma-2-740m-litert-lm/resolve/24d962e906c7d332c6428e71c9676855024569e2/embeddinggemma-2-740m.litertlm
+                sum=e7a8a2204b91e0f96e92960e84a09a89212e1633dcb7575a9bf3378b4df77f4c ;;
+            esac
+            curl -sSfL --retry 4 -o "$f" "$url"
+            echo "$sum  $f" | shasum -a 256 -c -
+          done
+      - name: Probe Chromium and WebKit, GPU and CPU delegates
+        env:
+          WEB_MODELS: ${{ inputs.web-models }}
+        run: |
+          status=0
+          for f in ${WEB_MODELS//,/ }; do
+            build/pw/bin/python -B tool/classroom_probe/run_probe.py \
+              --runtime build/rt/package --models build/models \
+              --fixture packages/mediapipe-task-retrieval/test/fixtures/embedding_gemma_2_text_vision_reference.json \
+              --out build/classroom/web-${{ matrix.os }} --browsers chromium,webkit --delegates GPU,CPU \
+              --model "$f" --timeout 900 || status=1
+            mv build/classroom/web-${{ matrix.os }}/summary.json build/classroom/web-${{ matrix.os }}/summary-$f.json || true
+          done
+          exit $status
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: classroom-web-${{ matrix.os }}
+          path: build/classroom/

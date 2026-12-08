@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- TEST BRANCH ONLY (test/classroom-real-models): runs Google's browser
+     runtime @mediapipe/tasks-retrieval (the npm package, the version
+     mediapipe_retrieval pins in assets/runtime.json) on a real EmbeddingGemma 2
+     model, as the package's worker does, and logs every result as one
+     "PROBE {json}" console line. Query: delegate=GPU|CPU, model=<file under
+     /models/>. -->
+<html><head><meta charset="utf-8"><title>classroom probe</title></head><body>
+<pre id="out"></pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const delegate = q.get('delegate') || 'GPU';
+const model = q.get('model') || 'embeddinggemma-2-text-vision-440m.litertlm';
+function log(obj) {
+  const line = JSON.stringify(obj);
+  document.getElementById('out').textContent += line + '\n';
+  console.log('PROBE ' + line);
+}
+const now = () => performance.now();
+const norm = v => Math.sqrt(v.reduce((s, x) => s + x * x, 0));
+const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+const cos = (a, b) => { const na = norm(a), nb = norm(b); return na && nb ? dot(a, b) / (na * nb) : NaN; };
+const vec = r => Array.from(r.embeddings ? r.embeddings[0].floatEmbedding : (r.floatEmbedding || r));
+window.__done = false;
+try {
+  log({event: 'start', delegate, model, ua: navigator.userAgent, crossOriginIsolated,
+       hasGpu: !!navigator.gpu});
+  if (navigator.gpu) {
+    try {
+      const a = await navigator.gpu.requestAdapter({powerPreference: 'high-performance'});
+      const info = a ? (a.info || {}) : null;
+      log({event: 'adapter', present: !!a, isFallbackAdapter: a ? a.isFallbackAdapter : null,
+           vendor: info && info.vendor, architecture: info && info.architecture,
+           description: info && info.description,
+           features: a ? Array.from(a.features || []).sort() : null,
+           maxBufferSize: a ? a.limits.maxBufferSize : null,
+           maxStorageBufferBindingSize: a ? a.limits.maxStorageBufferBindingSize : null});
+    } catch (e) { log({event: 'adapter', error: String(e)}); }
+  }
+  const {FilesetResolver, UniversalEmbedder, SemanticRetriever, SemanticRetrieverComponents,
+         MemoryVectorStore, DefaultTextChunker} = await import('/rt/retrieval_bundle.mjs');
+  const fileset = await FilesetResolver.forRetrievalTasks('/rt/wasm');
+  const ref = await (await fetch('/fixture.json')).json();
+  let t = now();
+  const embedder = await UniversalEmbedder.createFromOptions(fileset, {
+    baseOptions: {modelAssetPath: `/models/${model}`, delegate},
+  });
+  log({event: 'created', ms: now() - t});
+  const out = {};
+  const stats = {};
+  const times = [];
+  for (const [key, text] of Object.entries(ref.texts)) {
+    t = now();
+    const r = await embedder.embedText(text);
+    times.push(now() - t);
+    const v = vec(r);
+    out[key] = v;
+    const refV = ref.embeddings[key];
+    stats[key] = {dims: v.length, norm: norm(v), zeros: v.filter(x => x === 0).length,
+                  nan: v.filter(x => Number.isNaN(x)).length,
+                  min: Math.min(...v), max: Math.max(...v), first4: v.slice(0, 4),
+                  cosToGoogleRef: refV && model.includes('440m') ? cos(v, refV) : null};
+  }
+  log({event: 'embedded', firstMs: times[0], restMs: times.slice(1), stats});
+  // Each question against each document.
+  const answers = {'query:0': 'doc:dog', 'query:1': 'doc:recipe', 'query:2': 'doc:bike', 'query:3': 'doc:stars'};
+  const sims = {};
+  let closest = 0;
+  for (const [qk, ak] of Object.entries(answers)) {
+    sims[qk] = {};
+    for (const dk of Object.keys(ref.texts).filter(k => k.startsWith('doc:'))) sims[qk][dk] = cos(out[qk], out[dk]);
+    const best = Object.entries(sims[qk]).sort((a, b) => b[1] - a[1])[0];
+    if (best && best[0] === ak) closest++;
+  }
+  log({event: 'similarity', closest: `${closest}/4`, sims});
+  const steady = [];
+  for (let i = 0; i < 10; i++) { t = now(); await embedder.embedText(ref.texts['query:1']); steady.push(now() - t); }
+  log({event: 'steady', ms: steady});
+  const components = new SemanticRetrieverComponents()
+      .setVectorStore(new MemoryVectorStore())
+      .addProvider(embedder.getProvider())
+      .setTextChunker(await DefaultTextChunker.create(fileset));
+  const retriever = await SemanticRetriever.createFromComponents(components);
+  t = now();
+  for (const [id, d] of Object.entries(ref.documents)) await retriever.insertDocument(id, d.text, d.metadata);
+  const insertMs = now() - t;
+  const results = [];
+  let correct = 0;
+  for (const c of ref.retrieval) {
+    t = now();
+    const r = await retriever.retrieve(c.query);
+    const top = r.slice(0, 3).map(x => ({id: x.id ?? x.documentId ?? x.recordId, score: x.score}));
+    if (top.length && top[0].id === c.top3[0].id) correct++;
+    results.push({query: c.query, ms: now() - t, expected: c.top3[0].id, top});
+  }
+  log({event: 'retrieval', insertMs, correct: `${correct}/${ref.retrieval.length}`, results});
+  log({event: 'done'});
+} catch (e) {
+  log({event: 'error', error: String(e), stack: e && e.stack});
+}
+window.__done = true;
+</script></body></html>
