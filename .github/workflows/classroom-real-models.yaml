@@ -8,6 +8,10 @@ permissions:
   contents: read
 
 on:
+  # A workflow only on this branch cannot be dispatched (GitHub looks for it on
+  # the default branch), so a push to this branch runs it with the defaults.
+  push:
+    branches: [test/classroom-real-models]
   workflow_dispatch:
     inputs:
       jobs:
@@ -21,12 +25,12 @@ on:
         default: embeddinggemma-2-text-vision-440m.litertlm
 
 concurrency:
-  group: classroom-real-models-${{ github.ref }}
+  group: classroom-real-models-${{ github.sha }}-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
   android-x64:
-    if: contains(inputs.jobs, 'android-x64')
+    if: contains(inputs.jobs || 'android-x64,android-arm64,ios,web', 'android-x64')
     name: Android emulator x86_64 (API 35, 4 GB)
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -74,7 +78,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash tool/classroom_probe/run_device.sh emulator-5554 ${{ inputs.models }} android
+          script: bash tool/classroom_probe/run_device.sh emulator-5554 ${{ inputs.models || 'embedding_gemma_2_text_vision,embedding_gemma_2' }} android
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -83,7 +87,7 @@ jobs:
 
   # Hosted arm64 Linux runners: an arm64 system image needs KVM there.
   android-arm64:
-    if: contains(inputs.jobs, 'android-arm64')
+    if: contains(inputs.jobs || 'android-x64,android-arm64,ios,web', 'android-arm64')
     name: Android emulator arm64 (probe)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -146,7 +150,7 @@ jobs:
           path: build/classroom/
 
   ios:
-    if: contains(inputs.jobs, 'ios')
+    if: contains(inputs.jobs || 'android-x64,android-arm64,ios,web', 'ios')
     name: iOS simulator arm64
     runs-on: macos-15
     timeout-minutes: 100
@@ -182,7 +186,7 @@ jobs:
           echo "device=$device" >> "$GITHUB_OUTPUT"
           sysctl hw.memsize hw.ncpu machdep.cpu.brand_string || true
       - name: Real EmbeddingGemma 2 on the simulator
-        run: bash tool/classroom_probe/run_device.sh "${{ steps.simulator.outputs.device }}" ${{ inputs.models }} ios
+        run: bash tool/classroom_probe/run_device.sh "${{ steps.simulator.outputs.device }}" ${{ inputs.models || 'embedding_gemma_2_text_vision,embedding_gemma_2' }} ios
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -190,7 +194,7 @@ jobs:
           path: build/classroom/
 
   web:
-    if: contains(inputs.jobs, 'web')
+    if: contains(inputs.jobs || 'android-x64,android-arm64,ios,web', 'web')
     name: web ${{ matrix.os }} (Chromium, WebKit)
     strategy:
       fail-fast: false
@@ -229,7 +233,7 @@ jobs:
           PY
       - name: The EmbeddingGemma 2 models, checked against their pins
         env:
-          WEB_MODELS: ${{ inputs.web-models }}
+          WEB_MODELS: ${{ inputs.web-models || 'embeddinggemma-2-text-vision-440m.litertlm,embeddinggemma-2-740m.litertlm' }}
         run: |
           mkdir -p build/models && cd build/models
           for f in ${WEB_MODELS//,/ }; do
@@ -246,7 +250,7 @@ jobs:
           done
       - name: Probe Chromium and WebKit, GPU and CPU delegates
         env:
-          WEB_MODELS: ${{ inputs.web-models }}
+          WEB_MODELS: ${{ inputs.web-models || 'embeddinggemma-2-text-vision-440m.litertlm,embeddinggemma-2-740m.litertlm' }}
         run: |
           status=0
           for f in ${WEB_MODELS//,/ }; do
