@@ -15,7 +15,6 @@ import sys
 import threading
 import time
 
-from playwright.sync_api import sync_playwright
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -48,6 +47,71 @@ def serve(routes, port):
     return server
 
 
+def run_playwright(pw, name, url, lines, timeout, tag):
+    engine = name.split('-')[0]
+    kwargs = {'headless': not name.endswith('-headed')}
+    if engine == 'chromium':
+        # Full Chromium (new headless), as the gallery's journey runs it: on
+        # macOS it gets the Metal adapter; Linux has only SwiftShader.
+        kwargs['channel'] = 'chromium'
+        kwargs['args'] = (['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+                          if sys.platform.startswith('linux') else [])
+    browser = None
+    try:
+        browser = getattr(pw, engine).launch(**kwargs)
+        page = browser.new_page()
+
+        def on_console(msg):
+            text = msg.text
+            if text.startswith('PROBE '):
+                lines.append(json.loads(text[6:]))
+                print(f'[{tag}] {text[6:][:400]}', flush=True)
+            elif msg.type in ('error', 'warning'):
+                lines.append({'event': 'console', 'type': msg.type, 'text': text[:500]})
+
+        page.on('console', on_console)
+        page.on('crash', lambda *_: lines.append({'event': 'crash'}))
+        page.on('pageerror', lambda e: lines.append({'event': 'pageerror', 'error': str(e)[:500]}))
+        page.goto(url)
+        page.wait_for_function('window.__done === true', timeout=timeout * 1000, polling=2000)
+    except Exception as e:  # noqa: BLE001 - recorded for the report
+        lines.append({'event': 'runner-error', 'error': str(e)[:800]})
+    finally:
+        try:
+            if browser:
+                browser.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def run_safari(url, lines, timeout, tag):
+    """Apple's own Safari through safaridriver (macOS only)."""
+    from selenium import webdriver
+    driver = None
+    try:
+        driver = webdriver.Safari()
+        driver.set_script_timeout(60)
+        driver.get(url)
+        deadline = time.time() + timeout
+        while time.time() < deadline and not driver.execute_script('return window.__done === true'):
+            time.sleep(3)
+        text = driver.execute_script("return document.getElementById('out').textContent")
+        for line in text.splitlines():
+            if line.strip():
+                lines.append(json.loads(line))
+                print(f'[{tag}] {line[:400]}', flush=True)
+        if not driver.execute_script('return window.__done === true'):
+            lines.append({'event': 'runner-error', 'error': f'not done after {timeout} s'})
+    except Exception as e:  # noqa: BLE001
+        lines.append({'event': 'runner-error', 'error': str(e)[:800]})
+    finally:
+        if driver:
+            try:
+                driver.quit()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--runtime', required=True)
@@ -64,40 +128,18 @@ def main():
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     summary = []
+    from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         for name in a.browsers.split(','):
             for delegate in a.delegates.split(','):
                 tag = f'{name}-{delegate}-{a.model.split(".")[0]}'
                 lines = []
-                kwargs = {}
-                if name == 'chromium':
-                    kwargs['args'] = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist',
-                                      '--enable-features=Vulkan,WebGPU']
                 started = time.time()
-                try:
-                    browser = getattr(pw, name).launch(**kwargs)
-                    page = browser.new_page()
-
-                    def on_console(msg, lines=lines):
-                        text = msg.text
-                        if text.startswith('PROBE '):
-                            lines.append(json.loads(text[6:]))
-                            print(f'[{tag}] {text[6:][:400]}', flush=True)
-                        elif msg.type in ('error', 'warning'):
-                            lines.append({'event': 'console', 'type': msg.type, 'text': text[:500]})
-
-                    page.on('console', on_console)
-                    page.on('crash', lambda *_: lines.append({'event': 'crash'}))
-                    page.on('pageerror', lambda e: lines.append({'event': 'pageerror', 'error': str(e)[:500]}))
-                    page.goto(f'http://127.0.0.1:{a.port}/probe.html?delegate={delegate}&model={a.model}')
-                    page.wait_for_function('window.__done === true', timeout=a.timeout * 1000)
-                    browser.close()
-                except Exception as e:  # noqa: BLE001 - recorded for the report
-                    lines.append({'event': 'runner-error', 'error': str(e)[:800]})
-                    try:
-                        browser.close()
-                    except Exception:  # noqa: BLE001
-                        pass
+                url = f'http://127.0.0.1:{a.port}/probe.html?delegate={delegate}&model={a.model}'
+                if name == 'safari':
+                    run_safari(url, lines, a.timeout, tag)
+                else:
+                    run_playwright(pw, name, url, lines, a.timeout, tag)
                 lines.append({'event': 'wall', 's': time.time() - started})
                 (out / f'{tag}.jsonl').write_text(''.join(json.dumps(l) + '\n' for l in lines))
                 events = {l.get('event'): l for l in lines}

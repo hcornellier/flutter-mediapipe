@@ -9,7 +9,8 @@ permissions:
 
 on:
   # A workflow only on this branch cannot be dispatched (GitHub looks for it on
-  # the default branch), so a push to this branch runs it with the defaults.
+  # the default branch), so a push to this branch runs the jobs its commit message names in brackets,
+  # such as [web] or [ios], with the default models.
   push:
     branches: [test/classroom-real-models]
   workflow_dispatch:
@@ -21,8 +22,8 @@ on:
         description: Models for the phones, comma-separated (embedding_gemma_2_text_vision, embedding_gemma_2)
         default: embedding_gemma_2_text_vision,embedding_gemma_2
       web-models:
-        description: Model files for the browsers, comma-separated
-        default: embeddinggemma-2-text-vision-440m.litertlm
+        description: Model files for the browsers, comma-separated (default per runner)
+        default: ''
 
 concurrency:
   group: classroom-real-models-${{ github.sha }}-${{ github.run_id }}
@@ -30,7 +31,7 @@ concurrency:
 
 jobs:
   android-x64:
-    if: contains(inputs.jobs || 'android-x64,android-arm64,ios,web', 'android-x64')
+    if: (github.event_name == 'workflow_dispatch' && contains(inputs.jobs, 'android-x64')) || contains(github.event.head_commit.message, '[android-x64]')
     name: Android emulator x86_64 (API 35, 4 GB)
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -48,10 +49,10 @@ jobs:
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
-      - name: Prepare the gallery with the retrieval tasks only
+      - name: Prepare the gallery with the retrieval tasks (and Face Detector, the vision hook needs one task)
         run: |
           dart run tool/gallery_builder/bin/prepare_gallery.dart --target android/x64 \
-            --tasks universal_embedder,semantic_retriever
+            --tasks universal_embedder,semantic_retriever,face_detector
           cd gallery && flutter pub get
       - name: Enable Android emulator hardware acceleration
         run: |
@@ -87,7 +88,7 @@ jobs:
 
   # Hosted arm64 Linux runners: an arm64 system image needs KVM there.
   android-arm64:
-    if: contains(inputs.jobs || 'android-x64,android-arm64,ios,web', 'android-arm64')
+    if: (github.event_name == 'workflow_dispatch' && contains(inputs.jobs, 'android-arm64')) || contains(github.event.head_commit.message, '[android-arm64]')
     name: Android emulator arm64 (probe)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -123,10 +124,10 @@ jobs:
           sdkmanager --install emulator 'system-images;android-35;google_apis;arm64-v8a'
           file "$ANDROID_HOME/emulator/emulator" || true
       - if: steps.probe.outputs.kvm == 'true'
-        name: Prepare the gallery with the retrieval tasks only
+        name: Prepare the gallery with the retrieval tasks (and Face Detector, the vision hook needs one task)
         run: |
           dart run tool/gallery_builder/bin/prepare_gallery.dart --target android/arm64 \
-            --tasks universal_embedder,semantic_retriever
+            --tasks universal_embedder,semantic_retriever,face_detector
           cd gallery && flutter pub get
       - if: steps.probe.outputs.kvm == 'true'
         uses: ./.github/actions/android-ndk
@@ -150,7 +151,7 @@ jobs:
           path: build/classroom/
 
   ios:
-    if: contains(inputs.jobs || 'android-x64,android-arm64,ios,web', 'ios')
+    if: (github.event_name == 'workflow_dispatch' && contains(inputs.jobs, 'ios')) || contains(github.event.head_commit.message, '[ios]')
     name: iOS simulator arm64
     runs-on: macos-15
     timeout-minutes: 100
@@ -159,10 +160,10 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Make flutter test wait for the simulator log reader
         run: python3 -B tool/ci/patch_flutter_simulator_launch.py
-      - name: Prepare the gallery with the retrieval tasks only
+      - name: Prepare the gallery with the retrieval tasks (and Face Detector, the vision hook needs one task)
         run: |
           dart run tool/gallery_builder/bin/prepare_gallery.dart --target ios-simulator/arm64 \
-            --tasks universal_embedder,semantic_retriever
+            --tasks universal_embedder,semantic_retriever,face_detector
           cd gallery && flutter pub get
       - name: Boot an installed iPhone simulator
         id: simulator
@@ -194,14 +195,21 @@ jobs:
           path: build/classroom/
 
   web:
-    if: contains(inputs.jobs || 'android-x64,android-arm64,ios,web', 'web')
+    if: (github.event_name == 'workflow_dispatch' && contains(inputs.jobs, 'web')) || contains(github.event.head_commit.message, '[web]')
     name: web ${{ matrix.os }} (Chromium, WebKit)
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        include:
+          # Linux has only SwiftShader (about 20 s an embedding), so 440M only.
+          - os: ubuntu-24.04
+            browsers: chromium,webkit
+            models: embeddinggemma-2-text-vision-440m.litertlm
+          - os: macos-15
+            browsers: safari,webkit,webkit-headed,chromium
+            models: embeddinggemma-2-text-vision-440m.litertlm,embeddinggemma-2-740m.litertlm
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -210,12 +218,15 @@ jobs:
       - name: Playwright for Python, Chromium and WebKit
         run: |
           python3 -m venv build/pw
-          build/pw/bin/pip install -q playwright
+          build/pw/bin/pip install -q playwright selenium
           build/pw/bin/pip show playwright | head -2
           if [ "$RUNNER_OS" = Linux ]; then
             build/pw/bin/playwright install --with-deps chromium webkit
           else
             build/pw/bin/playwright install chromium webkit
+            sudo safaridriver --enable
+            defaults read /Applications/Safari.app/Contents/Info.plist CFBundleShortVersionString || true
+            sw_vers
           fi
       - name: Google's browser runtime, as mediapipe_retrieval pins it
         run: |
@@ -233,7 +244,7 @@ jobs:
           PY
       - name: The EmbeddingGemma 2 models, checked against their pins
         env:
-          WEB_MODELS: ${{ inputs.web-models || 'embeddinggemma-2-text-vision-440m.litertlm,embeddinggemma-2-740m.litertlm' }}
+          WEB_MODELS: ${{ inputs.web-models || matrix.models }}
         run: |
           mkdir -p build/models && cd build/models
           for f in ${WEB_MODELS//,/ }; do
@@ -250,14 +261,14 @@ jobs:
           done
       - name: Probe Chromium and WebKit, GPU and CPU delegates
         env:
-          WEB_MODELS: ${{ inputs.web-models || 'embeddinggemma-2-text-vision-440m.litertlm,embeddinggemma-2-740m.litertlm' }}
+          WEB_MODELS: ${{ inputs.web-models || matrix.models }}
         run: |
           status=0
           for f in ${WEB_MODELS//,/ }; do
             build/pw/bin/python -B tool/classroom_probe/run_probe.py \
               --runtime build/rt/package --models build/models \
               --fixture packages/mediapipe-task-retrieval/test/fixtures/embedding_gemma_2_text_vision_reference.json \
-              --out build/classroom/web-${{ matrix.os }} --browsers chromium,webkit --delegates GPU,CPU \
+              --out build/classroom/web-${{ matrix.os }} --browsers ${{ matrix.browsers }} --delegates GPU,CPU \
               --model "$f" --timeout 900 || status=1
             mv build/classroom/web-${{ matrix.os }}/summary.json build/classroom/web-${{ matrix.os }}/summary-$f.json || true
           done

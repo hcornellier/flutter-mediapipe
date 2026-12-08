@@ -42,8 +42,13 @@ try {
   const fileset = await FilesetResolver.forRetrievalTasks('/rt/wasm');
   const ref = await (await fetch('/fixture.json')).json();
   let t = now();
+  // As mediapipe_retrieval's worker does: Google's runtime reads
+  // modelAssetPath as a file in its WASM file system, so the model is fetched
+  // and streamed in.
+  const response = await fetch(`/models/${model}`);
+  if (!response.ok) throw new Error(`model HTTP ${response.status}`);
   const embedder = await UniversalEmbedder.createFromOptions(fileset, {
-    baseOptions: {modelAssetPath: `/models/${model}`, delegate},
+    baseOptions: {modelAssetBuffer: response.body.getReader(), delegate},
   });
   log({event: 'created', ms: now() - t});
   const out = {};
