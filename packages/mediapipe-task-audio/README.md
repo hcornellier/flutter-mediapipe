@@ -32,7 +32,7 @@ Add the package from pub.dev, from your app's root:
 flutter pub add mediapipe_audio
 ```
 
-This adds `mediapipe_audio: ^0.6.1` to your app's `pubspec.yaml`. `mediapipe_core`
+This adds `mediapipe_audio: ^0.7.0` to your app's `pubspec.yaml`. `mediapipe_core`
 comes with it, and `mediapipe_audio.dart` exports its types, so you do not add or
 import core yourself.
 
@@ -265,11 +265,10 @@ timestamps, on the CPU only. The speech tests compare its voices, two voices'
 utterances, a faster rate and a streamed paragraph with Google's Python
 (`test/fixtures/official_pocket_tts_reference.json`, from the macOS 1.2.3 wheel
 and regenerated on each desktop CI runner), within Phonon's tolerances.
-Browsers are not tested with it. Google's page says it has only the eight
-`en-US` voices, but Google's 1.2.3 runtime also lists the multilingual bundle's
-six others (`estelle`, `juergen`, `lola`, `rafael`, `giovanni`, `daan`) for
-it, and speaks something for them, so choose an `en-US` one. Listing
-`pocket_tts_en` under the hook's `models` bundles it.
+Browsers are not tested with it. It lists only its eight `en-US` voices
+(`alba`, `azelma`, `cosette`, `eponine`, `fantine`, `javert`, `jean`, `marius`)
+and rejects non-English locales. Listing `pocket_tts_en` under the hook's
+`models` bundles it.
 
 In a browser, a pinned `model:` is verified and kept in Cache Storage, then
 passes through the page's memory as bytes. For Parakeet, a `modelPath` URL
@@ -428,11 +427,10 @@ Future<void> speakAsReady(
 }
 ```
 
-- `listVoices()` names the model's voices: Phonon has `freya`, `claire`,
-  `lukas`, `sofia` and `lucas`. Google's guide says Phonon speaks US English
-  only, though Google's 1.2.3 runtime, and so `listVoices()`, labels `claire`
-  fr-FR, `lukas` de-DE, `sofia` es-ES and `lucas` pt-BR. For other languages,
-  use Kokoro (`AudioModels.kokoro`).
+- `listVoices()` names the model's voices: Phonon has five `en-US` voices
+  (`freya`, `claire`, `lukas`, `sofia` and `lucas`). This bundle speaks US
+  English only and rejects non-English locales with a `TaskException`; for
+  other languages, use Kokoro (`AudioModels.kokoro`).
 - `defaultLocale` is null by default: Google infers the locale from the voice,
   as on its Web, Android and iOS tasks (its Python defaults to en-US).
 - `WordTimestamp.start` and `end` are UTF-16 indices into the text, so
@@ -569,8 +567,8 @@ the package loads Google's 1.3.0 audio library): the transcript and segment time
 both speech clips, whole and in one-second blocks with and without interim
 results, and of three copies of a clip with a second of silence between them,
 past the transcriber's 5 s window, twice on one task; and for Text to Speech
-the voices, four utterances (Unicode text included, and French and German
-text in the voices Google's runtime labels fr-FR and de-DE), a faster speaking
+the voices, four utterances (Unicode text included, and two more of the
+bundle's voices, `claire` and `lukas`, in US English), a faster speaking
 rate and a streamed
 paragraph, each with the same sample count, rate and word timings, and the
 peak and 100 ms RMS envelope within 0.002. On the Mac, where the Kokoro model
