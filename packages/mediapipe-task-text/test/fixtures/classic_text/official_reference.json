@@ -242,9 +242,9 @@
   ],
   "abi": {
     "MpTextClassifierOptionsC": {
-      "size": 128,
+      "size": 192,
       "alignment": 8,
-      "offsets": {"base_options": 0, "classifier_options": 80}
+      "offsets": {"base_options": 0, "classifier_options": 144}
     },
     "MpClassifierOptionsC": {
       "size": 48,
@@ -277,9 +277,9 @@
       "offsets": {"float_embedding": 0, "quantized_embedding": 8, "values_count": 16, "head_index": 20, "head_name": 24}
     },
     "MpLanguageDetectorOptionsC": {
-      "size": 128,
+      "size": 192,
       "alignment": 8,
-      "offsets": {"base_options": 0, "classifier_options": 80}
+      "offsets": {"base_options": 0, "classifier_options": 144}
     },
     "MpLanguageDetectorPredictionC": {
       "size": 16,
