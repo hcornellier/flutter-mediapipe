@@ -1,0 +1,67 @@
+name: Retrieval browser CPU (throwaway)
+
+# Throwaway, not for merge: the gallery's retrieval pages in browsers that
+# leave the CPU as the only delegate the package offers, which no workflow
+# runs yet. Hosted Linux has only a software WebGPU adapter, which the package
+# refuses, and in WebKit the package withholds WebGPU.
+on:
+  push:
+    branches: [ci/070-web-cpu]
+
+permissions:
+  contents: read
+
+jobs:
+  journey:
+    name: retrieval CPU / ${{ matrix.engine }} ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, engine: Chromium, browser: chromium}
+          - {os: macos-15, engine: WebKit, browser: webkit}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+        with:
+          linux-profile: browser
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: gallery/tool/browser/package-lock.json
+      - name: Prepare the web gallery
+        run: dart run tool/gallery_builder/bin/prepare_gallery.dart --target web --tasks "universal_embedder,semantic_retriever,face_detector"
+      - name: Install the browser tests' packages
+        working-directory: gallery/tool/browser
+        run: npm ci
+      - name: Install Playwright's ${{ matrix.engine }}
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: ${{ matrix.browser }}
+          save: 'false'
+      - name: Build the release gallery
+        working-directory: gallery
+        run: flutter build web --release --base-href /flutter-mediapipe/ --no-web-resources-cdn
+      - uses: ./.github/actions/web-runtime
+      - name: Start the gallery server
+        run: |
+          nohup python3 -B gallery/tool/web_server.py > web-server.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            curl -sf -o /dev/null --max-time 5 http://127.0.0.1:8866/flutter-mediapipe/ && exit 0
+            sleep 2
+          done
+          cat web-server.log
+          exit 1
+      - name: The journey through the retrieval pages in ${{ matrix.engine }}
+        timeout-minutes: 40
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: node gallery/tool/browser/test_gallery_journey.mjs --browser=${{ matrix.browser }} --tasks="universal_embedder,semantic_retriever"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: retrieval-web-cpu-${{ matrix.browser }}-${{ matrix.os }}
+          path: build/ci-tmp/gallery-journey-${{ matrix.browser }}/
