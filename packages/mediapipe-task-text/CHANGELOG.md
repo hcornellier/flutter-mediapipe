@@ -1,3 +1,21 @@
+## 0.7.0
+
+- Upgrade every mediapipe package to 0.7.0 together, so this package now
+  requires `mediapipe_core` ^0.7.0.
+- `TextEmbedderOptions` adds optional `sentencePieceModelPath` (a file path on
+  native platforms, or a URL resolved against the page in browsers) for bare
+  `.tflite` models without embedded metadata.
+- Cancelling a `TextProofreader.proofreadStream` or
+  `TextSummarizer.summarizeStream` subscription now calls
+  `MpTextProofreaderCancel` or `MpTextSummarizerCancel` to request early
+  native cancellation rather than waiting for generation to finish.
+- Breaking in browsers: a `scoreThreshold` of zero or less, the default, no
+  longer replaces the model's own threshold for Text Classifier and Language
+  Detector there. Google's native runtime applies a threshold only above
+  zero, so Language Detector listed every language in browsers and only the
+  likely ones natively. It now lists the likely ones on every platform; a
+  small positive `scoreThreshold` lists more.
+
 ## 0.6.1
 
 - The default CPU thread count goes back to what it was before 0.6.0. When
