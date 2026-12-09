@@ -57,6 +57,14 @@ CASES = [
 ]
 
 
+def _wheel_version():
+  """The installed release wheel's version, or the nightly wheel's."""
+  try:
+    return importlib.metadata.version('mediapipe')
+  except importlib.metadata.PackageNotFoundError:
+    return importlib.metadata.version('mediapipe-nightly')
+
+
 def _question(kind, question):
   if kind == 'boolean':
     return {'condition': question.condition, 'threshold': question.threshold,
@@ -90,7 +98,7 @@ def main():
   library = pathlib.Path(dm.__file__).parents[2] / 'c'
   library = next(library.glob('libmediapipe.*'))
   runtime = host_runtime(WHEELS)
-  assert importlib.metadata.version('mediapipe') == runtime['version']
+  assert _wheel_version() == runtime['version']
   assert digest(library) == runtime['library_sha256']
   cases = []
   for kind, name, question in CASES:
@@ -105,7 +113,7 @@ def main():
         'batch': [_result(kind, r) for r in batch(TEXTS, question)],
     })
   reference = {
-      'mediapipe': importlib.metadata.version('mediapipe'),
+      'mediapipe': _wheel_version(),
       'platform': f'{platform.system().lower()}/{platform.machine().lower()}',
       'library': library.name,
       'librarySha256': digest(library),

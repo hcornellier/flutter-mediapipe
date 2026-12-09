@@ -21,16 +21,9 @@ limitations under the License.
 #include "audio/core/common.h"
 #include "components/containers/embedding_result.h"
 #include "core/base_options.h"
+#include "core/common.h"
 #include "core/mp_status.h"
 #include "vision/core/image.h"
-
-#ifndef MP_EXPORT
-#if defined(_MSC_VER)
-#define MP_EXPORT __declspec(dllexport)
-#else
-#define MP_EXPORT __attribute__((visibility("default")))
-#endif  // _MSC_VER
-#endif  // MP_EXPORT
 
 #ifdef __cplusplus
 extern "C" {
