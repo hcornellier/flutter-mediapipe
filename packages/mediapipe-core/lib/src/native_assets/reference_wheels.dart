@@ -91,64 +91,64 @@ const referenceWheels = <String, ReferenceWheel>{
 /// the release of November 11 that the family libraries also come from.
 const releaseReferenceWheels = <String, ReferenceWheel>{
   'macos/arm64': (
-    version: '1.2.3',
+    version: '1.3.1rc20261209',
     url:
-        'https://files.pythonhosted.org/packages/8a/31/'
-        '5dcba256f3d7c02cabc834628006aa36c7b36752f1df18082e3dae6229fa/'
-        'mediapipe-1.2.3-py3-none-macosx_11_0_arm64.whl',
+        'https://files.pythonhosted.org/packages/42/b4/'
+        'da1a9608c9759e5bc700a4fc5fb812648b6c2a7df2e50224601155c9c328/'
+        'mediapipe_nightly-1.3.1rc20261209-py3-none-macosx_11_0_arm64.whl',
     wheelSha256:
-        '077ef409d79ef274b076d47a744018af5f7487c09a1d237e9d2f707d33e39867',
+        '372c8f210f0f58e5acce0b5b6b477a04cb0a2762981c22916c15f9710f93c8de',
     libraryName: 'libmediapipe.dylib',
     librarySha256:
-        '8c72a14446d905d5e3f68f38e9046e2c49964e8fad791f775d6ecf6738a5feaa',
+        '7373faeffd4c01f6b7b829c1d4d1ea56db0b85ef410b80a7cdeedaf4dd4d59f5',
   ),
   'linux/x64': (
-    version: '1.2.3',
+    version: '1.3.1rc20261209',
     url:
-        'https://files.pythonhosted.org/packages/31/2a/'
-        '5217e7c5d9984f71fedcc6b33862f6141178ac598d06b0d4b81ea647b9fc/'
-        'mediapipe-1.2.3-py3-none-manylinux_2_28_x86_64.whl',
+        'https://files.pythonhosted.org/packages/a7/70/'
+        'f047710c08408af37fbfb54b8be1e1fac7295ece86f61d628ee6a96c850b/'
+        'mediapipe_nightly-1.3.1rc20261209-py3-none-manylinux_2_28_x86_64.whl',
     wheelSha256:
-        '1fcda646cc7b96f73453acc416ce31d0fba287d0f1fc095865272a7ea6986497',
+        'ee19639a58af5110821bb482ad8ad3ecdc2ae3e9f42f0b6012e18f6fb618cee0',
     libraryName: 'libmediapipe.so',
     librarySha256:
-        '7ce8b23159d3fd4e8b727e35afbfb35f3d45d6bde1ec11cc01c316b3bf469f63',
+        'b7746b7dbfb397b2aef5530f3d9d33ebb936b3496c52bf72bf18daad84694298',
   ),
   'linux/arm64': (
-    version: '1.2.3',
+    version: '1.3.1rc20261209',
     url:
-        'https://files.pythonhosted.org/packages/bf/ec/'
-        'd29126f33b5c8de9b4ad70b2cf17d06853f3d9c13d8228a1e4c1887e630e/'
-        'mediapipe-1.2.3-py3-none-manylinux_2_28_aarch64.whl',
+        'https://files.pythonhosted.org/packages/b8/94/'
+        '82c063a29d5a8e91a7d1622f454f1103b30563359fe989a2abff96313856/'
+        'mediapipe_nightly-1.3.1rc20261209-py3-none-manylinux_2_28_aarch64.whl',
     wheelSha256:
-        '59d55f6395efbda2a053a8db18f598277e63c264f9a6f65a819c23d92b90fed8',
+        '2030d9075a174b3817272315ffe4c91ec08294959ac942dccf8d8f9de00e96fb',
     libraryName: 'libmediapipe.so',
     librarySha256:
-        '7c86336791c4d73bff5dce15c1ce911469870af136139e8d2a4598aee7f90e7f',
+        '44296ffc286de37c474c0861239fbf0a2b6148bc9794a52c0ba5dfe3ab55fd17',
   ),
   'windows/x64': (
-    version: '1.2.3',
+    version: '1.3.1rc20261209',
     url:
-        'https://files.pythonhosted.org/packages/a8/b8/'
-        'e1b66b6adc856a2af7b995d69ddebee73a0368b95f1f2361aed2cd6f9748/'
-        'mediapipe-1.2.3-py3-none-win_amd64.whl',
+        'https://files.pythonhosted.org/packages/56/a2/'
+        '095571ba410ff256eeef945235ddbab0fda279c21857075e172145d943ff/'
+        'mediapipe_nightly-1.3.1rc20261209-py3-none-win_amd64.whl',
     wheelSha256:
-        '2e2ebc8ae2c11ae032753bc3cafad5142ef0b755448509122bc6c1442bd19676',
+        'bdcb8164dbedc04b4a785b3cf98106aa340fc58170660da6aa1d5802283a98c4',
     libraryName: 'libmediapipe.dll',
     librarySha256:
-        'b5a7c1f2162996f88f947f9fba4930a04dcbced33eece033386064c37602a3de',
+        '45f9b04d6824d07a6d371eaf2356d18dedcfc12dba605b8744943ea5394015fa',
   ),
   'windows/arm64': (
-    version: '1.2.3',
+    version: '1.3.1rc20261209',
     url:
-        'https://files.pythonhosted.org/packages/41/d0/'
-        '5424adc1594d4951102c460fa9e71f714ba9b4ce38c49f10db39da8f3131/'
-        'mediapipe-1.2.3-py3-none-win_arm64.whl',
+        'https://files.pythonhosted.org/packages/6d/11/'
+        '5b9cec217454075a68ec8f3c8a15dd94327510ef3281e47518ed6eee64a2/'
+        'mediapipe_nightly-1.3.1rc20261209-py3-none-win_arm64.whl',
     wheelSha256:
-        '9b3871f1faeb6eb69c28675ea78cff7e45bb6dd2dc72b0d3d07ee06f73144976',
+        '579b25e59f9c85576e6fc58f4c9ac19e6a639f31c0db23bb39b5a9e9d69809e8',
     libraryName: 'libmediapipe.dll',
     librarySha256:
-        '835344fcacc3d283cf104b5a898a839289784f69bd183e6db2b0ce2d2b8fa038',
+        'a937a24db6b7b1135e2d84c1877cdc628b1f4b23665a37c7b33f39ba05bac742',
   ),
 };
 
