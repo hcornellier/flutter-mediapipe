@@ -1,0 +1,61 @@
+# Throwaway, on this branch only: regenerates on one macOS runner every
+# baseline that is checked in from Google's macOS release wheel
+# (core's releaseReferenceWheels), and uploads them. Not for merge.
+name: (throwaway) macOS baselines
+
+on:
+  push:
+    branches: [ci/070-mp140-baselines]
+
+permissions:
+  contents: read
+
+jobs:
+  baselines:
+    name: macOS baselines from the pinned release wheel
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+      - name: Classic text
+        run: |
+          (cd packages/mediapipe-task-text && dart pub get)
+          make models_text
+          python3 -B packages/mediapipe-task-text/tool/prepare_classic_text_reference.py \
+            --output-dir build/classic-text-reference
+      - name: Speech
+        if: always()
+        working-directory: packages/mediapipe-task-audio
+        run: |
+          flutter pub get
+          dart tool/download_models.dart parakeet_tdt_v3 phonon pocket_tts_en kokoro
+          python3 -B tool/prepare_speech_reference.py \
+            --output-dir "$GITHUB_WORKSPACE/build/audio-reference"
+      - name: Decision
+        if: always()
+        working-directory: packages/mediapipe-task-decision
+        run: |
+          flutter pub get
+          dart tool/download_models.dart laya_s256 embedding_gemma_2_text_vision
+          python3 -B tool/prepare_decision_reference.py \
+            --output-dir "$GITHUB_WORKSPACE/build/decision-reference"
+      - name: Task benchmarks option matrix
+        if: always()
+        run: |
+          (cd packages/mediapipe-task-text && dart pub get &&
+            dart tool/download_models.dart embedding_gemma proofreader summarizer)
+          python=$(ls -d build/ci-tmp/*1.4.0*/bin/python | head -1)
+          root=$("$python" -c "import mediapipe, pathlib; print(pathlib.Path(mediapipe.__file__).resolve().parents[1])")
+          "$python" -B tool/task_benchmarks/generate_reference.py \
+            --python-package-root "$root" \
+            --output build/task-benchmarks-reference/options-reference.json.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: macos-baselines
+          path: |
+            build/classic-text-reference/
+            build/audio-reference/
+            build/decision-reference/
+            build/task-benchmarks-reference/
