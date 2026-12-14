@@ -101,3 +101,71 @@ jobs:
           path: |
             build/ci-tmp/modern-text/
             build/modern-text-reference/
+
+  # The retrieval references, which the macOS tests hold to 1e-3.
+  retrieval-reference:
+    name: retrieval reference from the release wheel
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+      - name: Models and the pinned release wheel
+        run: |
+          (cd packages/mediapipe-task-retrieval && flutter pub get && dart tool/download_models.dart)
+          python3 - <<"PY"
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "packages/mediapipe-core/tool")
+          from official_wheels import host_runtime, pinned_venv
+          print(pinned_venv(Path("build/ci-tmp/official-python-release"), host_runtime("releaseReferenceWheels")))
+          PY
+      - name: Text and vision reference
+        run: |
+          mkdir -p build/retrieval-reference
+          build/ci-tmp/official-python-release/bin/python -I packages/mediapipe-task-retrieval/tool/generate_reference.py \
+            packages/mediapipe-task-retrieval/models/embeddinggemma-2-text-vision-440m.litertlm \
+            build/retrieval-reference/embedding_gemma_2_text_vision_reference.json
+      - name: Audio reference
+        if: always()
+        run: |
+          build/ci-tmp/official-python-release/bin/python -I packages/mediapipe-task-retrieval/tool/generate_reference.py --audio \
+            packages/mediapipe-task-retrieval/models/embeddinggemma-2-740m.litertlm \
+            build/retrieval-reference/embedding_gemma_2_audio_reference.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: retrieval-reference-macos
+          path: build/retrieval-reference/
+
+  # What the pinned library answers for the Interactive Segmenter on each host,
+  # to compare with the goldens dumped from the 1.3.0 library.
+  segmenter-dump:
+    name: Interactive Segmenter masks / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+        with:
+          python: false
+          linux-profile: ffi
+      - name: Dump the stateful CPU masks
+        working-directory: packages/mediapipe-task-vision
+        run: |
+          (lscpu 2>/dev/null || sysctl -n machdep.cpu.brand_string) | head -12
+          flutter pub get
+          dart tool/download_models.dart interactive_segmenter
+          mkdir -p "$GITHUB_WORKSPACE/build/is-dump"
+          MEDIAPIPE_IS_GOLDEN_DUMP="$GITHUB_WORKSPACE/build/is-dump" \
+            dart test test/interactive_segmenter_test.dart --plain-name "stateful CPU masks" --reporter expanded || true
+          ls -la "$GITHUB_WORKSPACE/build/is-dump" | head -30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: is-dump-${{ matrix.os }}
+          path: build/is-dump/
