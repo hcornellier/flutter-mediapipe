@@ -1,3 +1,19 @@
+## 0.7.0
+
+- Upgrade every mediapipe package to 0.7.0 together.
+- `TaskWorker` forwards stream subscription cancellation to the worker
+  isolate via `WorkerTask.cancelStream()` and skips starting queued streams
+  that were cancelled before they began.
+- Breaking in browsers: `classifierSettingsJson` leaves a score threshold of
+  zero or less unset, so the model's own threshold applies, as it does
+  natively. Google's C++ applies a classifier's threshold only above zero,
+  and its JavaScript applies any value, so sending zero made the same options
+  answer differently in browsers (Language Detector listed every language
+  there, and the likely ones natively). Object Detector, whose C++ applies
+  the threshold as given, passes `alwaysThreshold` and is unchanged.
+- Documentation and README updates across the packages (including browser CPU
+  support for retrieval tasks and fact-checked capability notes).
+
 ## 0.6.1
 
 - The default CPU thread count goes back to what it was before 0.6.0. A

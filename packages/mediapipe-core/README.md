@@ -43,7 +43,7 @@ Add a family from pub.dev, from your app's root:
 flutter pub add mediapipe_vision
 ```
 
-This adds `mediapipe_vision: ^0.6.1` to your app's `pubspec.yaml`. List the
+This adds `mediapipe_vision: ^0.7.0` to your app's `pubspec.yaml`. List the
 models your app uses in the same pubspec, and declare the folder they are
 bundled in:
 
@@ -127,8 +127,8 @@ Every text task runs on every platform listed except Text Proofreader and Text
 Summarizer, which are not yet available on the web, matching the MediaPipe Tasks
 Web SDK.
 
-CPU works everywhere a family is listed, except that browsers run Decision
-and Retrieval on WebGPU alone, which needs a hardware adapter. GPU (Metal,
+CPU works everywhere a family is listed, except that browsers run Decision on
+WebGPU alone, which needs a hardware adapter. GPU (Metal,
 OpenGL ES, WebGL, WebGPU or Android GPU) depends on the task. On Apple Silicon
 Macs, Metal is offered for nine vision tasks again with Google's 1.3.0 library
 (all but Holistic Landmarker and Interactive Segmenter). On iPhones, Metal is offered for nine vision tasks and Audio

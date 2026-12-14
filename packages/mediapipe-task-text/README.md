@@ -41,7 +41,7 @@ Add the package from pub.dev, from your app's root:
 flutter pub add mediapipe_text
 ```
 
-This adds `mediapipe_text: ^0.6.1` to your app's `pubspec.yaml`. `mediapipe_core`
+This adds `mediapipe_text: ^0.7.0` to your app's `pubspec.yaml`. `mediapipe_core`
 comes with it, and `mediapipe_text.dart` exports its types, so you do not add or
 import core yourself.
 
@@ -280,8 +280,11 @@ Future<void> bestAnswer(String question, Map<String, String> answers) async {
   }
 }
 ```
- `l2Normalize` and `quantize` (both off by default) go to
+`l2Normalize` and `quantize` (both off by default) go to
 Google's postprocessor, and quantized results keep Google's signed-int8 bytes.
+For a bare `.tflite` model without embedded metadata, pass
+`sentencePieceModelPath` (a file path on native platforms, or a URL in
+browsers) to supply an external SentencePiece tokenizer.
 The model's 512-token limit includes formatting and special tokens; input is
 never truncated or chunked. The model is 183.8 MB and under the
 [Gemma Terms](https://ai.google.dev/gemma/terms).
@@ -376,8 +379,9 @@ Future<void> listKeyPoints(String article) async {
 ### Streaming, token budgets and cancellation
 
 For Proofreader and Summarizer, streams start on listen and allow one
-subscription; pausing buffers updates. Google's API has no cancellation, so
-cancelling a stream stops delivery but waits for the native call to finish.
+subscription; pausing buffers updates. Cancelling a stream requests native
+cancellation (`MpTextProofreaderCancel`, `MpTextSummarizerCancel`) to stop
+generation early and waits for the stream to wind down.
 `maxNumTokens` and `cacheDirectory` go to Google's options (null or zero
 selects the native default). Budgets include input and output, so an input
 that already exceeds the budget returns a native error rather than being
