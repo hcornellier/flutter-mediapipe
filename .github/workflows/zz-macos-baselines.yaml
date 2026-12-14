@@ -59,3 +59,45 @@ jobs:
             build/audio-reference/
             build/decision-reference/
             build/task-benchmarks-reference/
+
+  # Experiment: do the 1.4.0 libraries agree with the 1.4.0 wheel on arm64 for
+  # the modern text tasks? Their references normally come from the 1.1.0 wheel.
+  modern-text-against-release-wheel:
+    name: modern text vs the 1.4.0 wheel / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+        with:
+          linux-profile: ffi
+      - name: Point the modern text references at the release wheel
+        run: |
+          python3 - <<"PY"
+          from pathlib import Path
+          wheels = Path("packages/mediapipe-core/tool/official_wheels.py")
+          text = wheels.read_text()
+          old = "def host_runtime(table=" + chr(39) + "referenceWheels" + chr(39) + ")"
+          assert text.count(old) == 1
+          wheels.write_text(text.replace(old, old.replace("referenceWheels", "releaseReferenceWheels")))
+          support = Path("packages/mediapipe-task-text/test/support/modern_text_reference.dart")
+          text = support.read_text()
+          assert text.count("show referenceWheels;") == 1
+          assert text.count("in referenceWheels.values") == 1
+          text = text.replace("show referenceWheels;", "show releaseReferenceWheels;")
+          support.write_text(text.replace("in referenceWheels.values", "in releaseReferenceWheels.values"))
+          PY
+          git diff --stat
+      - name: EmbeddingGemma, Proofreader and Summarizer against the release wheel
+        run: python3 -B tool/test_modern_text.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: modern-text-release-wheel-${{ matrix.os }}
+          path: |
+            build/ci-tmp/modern-text/
+            build/modern-text-reference/
