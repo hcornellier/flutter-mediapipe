@@ -1,7 +1,10 @@
 ## 0.7.0
 
 - Upgrade every mediapipe package to 0.7.0 together, so this package now
-  requires `mediapipe_core` ^0.7.0.
+  requires `mediapipe_core` ^0.7.0, which pins Google's MediaPipe 1.4.0
+  libraries (its release build of December 11, 2026). MediaPipe moves from
+  1.3.0 to 1.4.0 on Android, iOS, macOS, Linux and Windows, and browsers load
+  `@mediapipe/tasks-text` 1.4.0.
 - `TextEmbedderOptions` adds optional `sentencePieceModelPath` (a file path on
   native platforms, or a URL resolved against the page in browsers) for bare
   `.tflite` models without embedded metadata.

@@ -56,7 +56,7 @@ const _arm32 = TaskPlatform(operatingSystem: 'android', architecture: 'arm');
 
 // Google's pinned C libraries, named so tool/pin_nightly.py moves it with
 // the pin.
-const _nativeRuntimeVersion = '1.3.0';
+const _nativeRuntimeVersion = '1.4.0';
 
 void main() {
   test(
@@ -411,7 +411,7 @@ void main() {
     );
 
     test(
-      'WebKit gets CPU while WebGPU stays withheld pending 1.3.0 re-test',
+      'WebKit gets CPU while WebGPU stays withheld pending a re-test',
       () {
         TaskPlatform web(
           BrowserEngine? engine, [

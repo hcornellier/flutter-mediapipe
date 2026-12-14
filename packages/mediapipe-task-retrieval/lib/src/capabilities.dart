@@ -35,8 +35,8 @@ const embeddingGemma2WebKitUnavailable =
     "In WebKit, the engine of Safari and of every browser on iOS, Google's "
     'browser Universal Embedder (@mediapipe/tasks-retrieval) returned '
     'zeros for every input on WebGPU with both EmbeddingGemma 2 models '
-    '(last checked on 1.2.0 nightlies; WebGPU on 1.3.0 has not yet been '
-    're-tested in Safari/WebKit). Use Delegate.cpu, or a Chromium browser.';
+    '(last checked on 1.2.0 nightlies; not re-tested in Safari/WebKit on '
+    '1.3.0 or 1.4.0). Use Delegate.cpu, or a Chromium browser.';
 
 /// Both tasks' support on [platform]: the CPU on Google's retrieval library
 /// natively, and in browsers (once the plugin registers) the GPU on a hardware

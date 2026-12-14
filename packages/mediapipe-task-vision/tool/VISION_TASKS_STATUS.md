@@ -11,12 +11,12 @@ Every target uses Google's official runtime, with no rebuild of MediaPipe:
 
 | Target | Runtime |
 | --- | --- |
-| Web | `@mediapipe/tasks-vision` 1.3.0 JavaScript/WASM through `mediapipe_vision` |
-| iOS arm64 and simulator | Google's 1.3.0 vision library (`MediaPipeTasksVisionC`), which this package's hook bundles |
-| Android arm64, x86_64 and 32-bit armeabi-v7a (CPU) | Google's 1.3.0 vision library (`libmediapipe_tasks_vision.so`), which this package's hook bundles |
-| macOS arm64 | Google's 1.3.0 vision library (`libmediapipe_tasks_vision`) |
-| Linux x64 and arm64 | Google's 1.3.0 vision library |
-| Windows x64 and arm64 | Google's 1.3.0 vision library |
+| Web | `@mediapipe/tasks-vision` 1.4.0 JavaScript/WASM through `mediapipe_vision` |
+| iOS arm64 and simulator | Google's 1.4.0 vision library (`MediaPipeTasksVisionC`), which this package's hook bundles |
+| Android arm64, x86_64 and 32-bit armeabi-v7a (CPU) | Google's 1.4.0 vision library (`libmediapipe_tasks_vision.so`), which this package's hook bundles |
+| macOS arm64 | Google's 1.4.0 vision library (`libmediapipe_tasks_vision`) |
+| Linux x64 and arm64 | Google's 1.4.0 vision library |
+| Windows x64 and arm64 | Google's 1.4.0 vision library |
 
 ## Support
 
@@ -102,6 +102,10 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   physical GPU run is pending.
 
 ## Upstream limits
+
+0.7.0 moved the libraries from MediaPipe 1.3.0 to 1.4.0. Each limit below
+names the release it was last tested with; none was tested again with 1.4.0
+unless it says so.
 
 - [b] Google's Windows library exports the stateful Interactive
   Segmenter and its masks agree with the macOS wheel's within 0.045, but a

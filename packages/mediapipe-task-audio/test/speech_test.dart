@@ -1298,8 +1298,9 @@ void main() {
       expect(capabilities.supportedDelegates, {Delegate.cpu});
     }
     expect(
-      audioTranscriberCapabilitiesForPlatform(browser)
-          .unavailableReasons[Delegate.gpu],
+      audioTranscriberCapabilitiesForPlatform(
+        browser,
+      ).unavailableReasons[Delegate.gpu],
       contains('no WebGPU adapter'),
     );
     // A software adapter gets the same answer.
@@ -1322,8 +1323,9 @@ void main() {
       Delegate.cpu,
     });
     expect(
-      textToSpeechCapabilitiesForPlatform(hardware)
-          .unavailableReasons[Delegate.gpu],
+      textToSpeechCapabilitiesForPlatform(
+        hardware,
+      ).unavailableReasons[Delegate.gpu],
       contains('in a browser yet'),
     );
   });
@@ -1421,6 +1423,8 @@ void main() {
   });
 
   test('struct layouts match the 1.2.3 C headers', () {
+    // The 1.4.0 header's 176 bytes and `language`, which Google added after
+    // 1.4.0: the bundled library does not read it, MediaPipe at head does.
     expect(sizeOf<asr.MpAudioTranscriberOptions>(), 184);
     expect(sizeOf<asr.MpTranscriptionSegment>(), 32);
     expect(sizeOf<asr.MpAudioTranscriberResult>(), 16);
