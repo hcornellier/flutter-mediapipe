@@ -410,50 +410,43 @@ void main() {
       },
     );
 
-    test(
-      'WebKit gets CPU while WebGPU stays withheld pending a re-test',
-      () {
-        TaskPlatform web(
-          BrowserEngine? engine, [
-          String gpu = 'WebGPU apple apple',
-        ]) => TaskPlatform(
-          operatingSystem: 'web',
-          architecture: 'unknown',
-          gpu: gpu,
-          browserEngine: engine,
+    test('WebKit gets CPU while WebGPU stays withheld pending a re-test', () {
+      TaskPlatform web(
+        BrowserEngine? engine, [
+        String gpu = 'WebGPU apple apple',
+      ]) => TaskPlatform(
+        operatingSystem: 'web',
+        architecture: 'unknown',
+        gpu: gpu,
+        browserEngine: engine,
+      );
+      retrievalBackendFactory = (_) => throw UnimplementedError();
+      addTearDown(() => retrievalBackendFactory = null);
+      for (final query in [
+        universalEmbedderCapabilitiesForPlatform,
+        semanticRetrieverCapabilitiesForPlatform,
+      ]) {
+        final webkit = query(web(BrowserEngine.webkit));
+        expect(webkit.supportedDelegates, {Delegate.cpu});
+        expect(
+          webkit.unavailableReasons[Delegate.gpu],
+          contains('zeros for every input'),
         );
-        retrievalBackendFactory = (_) => throw UnimplementedError();
-        addTearDown(() => retrievalBackendFactory = null);
-        for (final query in [
-          universalEmbedderCapabilitiesForPlatform,
-          semanticRetrieverCapabilitiesForPlatform,
-        ]) {
-          final webkit = query(web(BrowserEngine.webkit));
-          expect(webkit.supportedDelegates, {Delegate.cpu});
-          expect(
-            webkit.unavailableReasons[Delegate.gpu],
-            contains('zeros for every input'),
-          );
-          for (final engine in [
-            BrowserEngine.blink,
-            BrowserEngine.gecko,
-            null,
-          ]) {
-            final caps = query(web(engine));
-            expect(caps.supportedDelegates, {Delegate.gpu, Delegate.cpu});
-            expect(caps.supportedDelegates.first, Delegate.gpu);
-          }
-          // Without a hardware adapter the GPU reason stays the missing adapter.
-          final noAdapter = query(
-            web(BrowserEngine.webkit, 'WebGPU apple apple (fallback adapter)'),
-          );
-          expect(noAdapter.supportedDelegates, {Delegate.cpu});
-          expect(
-            noAdapter.unavailableReasons[Delegate.gpu],
-            contains('only on a hardware WebGPU adapter'),
-          );
+        for (final engine in [BrowserEngine.blink, BrowserEngine.gecko, null]) {
+          final caps = query(web(engine));
+          expect(caps.supportedDelegates, {Delegate.gpu, Delegate.cpu});
+          expect(caps.supportedDelegates.first, Delegate.gpu);
         }
-      },
-    );
+        // Without a hardware adapter the GPU reason stays the missing adapter.
+        final noAdapter = query(
+          web(BrowserEngine.webkit, 'WebGPU apple apple (fallback adapter)'),
+        );
+        expect(noAdapter.supportedDelegates, {Delegate.cpu});
+        expect(
+          noAdapter.unavailableReasons[Delegate.gpu],
+          contains('only on a hardware WebGPU adapter'),
+        );
+      }
+    });
   });
 }
