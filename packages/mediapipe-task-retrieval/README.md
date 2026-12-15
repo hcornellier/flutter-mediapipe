@@ -424,7 +424,7 @@ in WebKit its WebGPU path returned zeros when last checked (above).
 `dart tool/download_models.dart`, the native suite, which compares every
 embedding and retrieval with the answers Google's own Python API gave, as
 `tool/generate_reference.py` records them: text and images from the official
-mediapipe 1.1.0 wheel
+mediapipe 1.4.0 wheel for macOS arm64, on a GitHub-hosted macOS 15 runner
 (`test/fixtures/embedding_gemma_2_text_vision_reference.json`), and audio,
 whose embeddings Google changed in 1.2.0, from its `mediapipe-nightly`
 1.2.0rc20261018 wheel, the pinned build
