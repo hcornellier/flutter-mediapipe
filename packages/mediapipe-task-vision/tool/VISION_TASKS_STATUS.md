@@ -166,8 +166,8 @@ unless it says so.
     Pose Landmarker does exactly the same, and its landmarks inside the
     frame and visible are within 0.043. On `pose.jpg` the largest difference
     is 0.0095. No physical GPU has run it.
-  - macOS, iOS and Android: not tested on 1.3.0; the package offers the CPU
-    only.
+  - macOS, iOS and Android: not tested on 1.3.0 or 1.4.0; the package offers
+    the CPU only.
 - [f] Image Embedder on Linux's GPU. Google's 1.0.1 Linux wheel aborted the
   process during its first embeds on OpenGL ES (September 25, 2026; glibc
   reported a corrupted heap). Google's 1.3.0 library runs the embedder on
