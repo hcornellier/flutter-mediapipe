@@ -474,7 +474,7 @@ Future<void> benchmark(int iterations, int reloads) async {
           isCompleted: s['is_completed'],
         ),
     ];
-    // Google's 1.3.0 mask on an M1-class Mac, as GitHub's macOS runners are.
+    // Google's mask on an M1-class Mac, as GitHub's macOS runners are.
     final golden =
         ((jsonDecode(
                       await File(
