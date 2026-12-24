@@ -1,0 +1,55 @@
+name: PR 103 verification (throwaway, not for merge)
+
+# Checks the claims made in the review of google/flutter-mediapipe#103 on
+# every desktop runner kind, with and without that pull request's change.
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ci/pr103-verify]
+
+jobs:
+  verify:
+    name: verify / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/mediapipe-core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          python: 'false'
+      - run: flutter pub get
+      - name: "With the change: the pull request's tests"
+        run: dart test test/model_store_test.dart --reporter expanded
+      - name: "With the change: the review's claims"
+        run: dart test test/pr103_verify_test.dart --reporter expanded
+      - name: Take the model store from main, without the change
+        run: |
+          git fetch --depth 1 https://github.com/google/flutter-mediapipe.git d05081bcb251583e36106c863dc1038e888b7328
+          git show FETCH_HEAD:packages/mediapipe-core/lib/src/model_store_io.dart > lib/src/model_store_io.dart
+          git diff --stat
+      - name: "Without the change: exactly the two new tests fail"
+        run: |
+          set +e
+          dart test test/model_store_test.dart --reporter expanded > without.txt 2>&1
+          code=$?
+          set -e
+          cat without.txt
+          test "$code" -ne 0
+          grep -F 'a claim whose owner stopped refreshing it is taken over [E]' without.txt
+          grep -F 'losing the claim to another waiter does not fail the call [E]' without.txt
+          test "$(grep -c -F '[E]' without.txt)" -eq 2
+      - name: "Without the change: the review's claims"
+        run: dart test test/pr103_verify_test.dart --reporter expanded
