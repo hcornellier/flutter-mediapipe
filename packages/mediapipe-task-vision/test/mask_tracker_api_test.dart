@@ -878,6 +878,42 @@ void main() {
             ),
           ),
         );
+        // A null mask, which would otherwise crash in Google's accessors.
+        expect(
+          () => copyMaskTrackerResult(
+            arena,
+            result(arena, [rgba, nullptr]).ref,
+            maskType: MaskTrackerMaskType.objectMasks,
+            imageWidth: width,
+            imageHeight: height,
+          ),
+          throwsA(
+            isA<TaskException>().having(
+              (error) => error.message,
+              'message',
+              contains('mask is missing'),
+            ),
+          ),
+        );
+        // A count of masks and no array.
+        final noArray = result(arena, [rgba, rgba]);
+        noArray.ref.masks = nullptr;
+        expect(
+          () => copyMaskTrackerResult(
+            arena,
+            noArray.ref,
+            maskType: MaskTrackerMaskType.objectMasks,
+            imageWidth: width,
+            imageHeight: height,
+          ),
+          throwsA(
+            isA<TaskException>().having(
+              (error) => error.message,
+              'message',
+              contains('masks are missing'),
+            ),
+          ),
+        );
       });
     });
   });
