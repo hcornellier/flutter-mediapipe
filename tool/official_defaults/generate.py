@@ -34,11 +34,10 @@ PREBUILTS = 'https://storage.googleapis.com/mediapipe-assets/prebuilts/mediapipe
 VERSION = '1.5.0'
 LEGACY_VERSION = '1.2.3'
 
-# Each task's options header in a prebuilt archive: (family, path). 1.5.0's
-# vision/mask_tracker/mask_tracker.h is not listed yet: its
-# MpMaskTrackerOptions has no "Suggested default", and supplement.json has no
-# quoted source for MaskTrackerOptions' defaults (a mask per object,
-# region-of-interest tracking on), so the table does not check them.
+# Each task's options header in a prebuilt archive: (family, path).
+# MpMaskTrackerOptions has no "Suggested default" in its header (1.5.0 is the
+# first release with it, so 1.2.3 has no header to cross-check either); its
+# defaults are supplement.json's, from Google's Python API at the v1.5.0 tag.
 HEADERS = [
     ('audio', 'audio/audio_classifier/audio_classifier.h'),
     ('audio', 'audio/audio_transcriber/audio_transcriber.h'),
@@ -60,6 +59,7 @@ HEADERS = [
     ('vision', 'vision/image_embedder/image_embedder.h'),
     ('vision', 'vision/image_segmenter/image_segmenter.h'),
     ('vision', 'vision/interactive_segmenter/interactive_segmenter.h'),
+    ('vision', 'vision/mask_tracker/mask_tracker.h'),
     ('vision', 'vision/object_detector/object_detector.h'),
     ('vision', 'vision/pose_landmarker/pose_landmarker.h'),
 ]
