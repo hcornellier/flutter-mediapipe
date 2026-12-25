@@ -6,6 +6,7 @@
 #include "vision/face_detector/face_detector.h"
 #include "vision/face_landmarker/face_landmarker.h"
 #include "vision/interactive_segmenter/interactive_segmenter.h"
+#include "vision/mask_tracker/mask_tracker.h"
 
 static_assert(sizeof(MpStatus) == 4);
 static_assert(sizeof(MpImageFormat) == 4);
@@ -27,3 +28,12 @@ static_assert(sizeof(MpInteractiveSegmenterOptions) == 144);
 static_assert(sizeof(MpStrokePoint) == 8);
 static_assert(sizeof(MpStroke) == 24);
 static_assert(sizeof(MpStrokes) == 16);
+static_assert(sizeof(MpRectF) == 16);
+static_assert(sizeof(MpMaskTrackerMaskType) == 4);
+static_assert(sizeof(MpMaskTrackerMaskColor) == 16);
+static_assert(sizeof(MpMaskTrackerTrackedObject) == 28);
+static_assert(sizeof(MpMaskTrackerResult) == 72);
+static_assert(sizeof(MpMaskTrackerObjectSelection) == 48);
+static_assert(sizeof(MpMaskTrackerStroke) == 16);
+static_assert(sizeof(MpMaskTrackerStrokeSelection) == 32);
+static_assert(sizeof(MpMaskTrackerOptions) == 192);
