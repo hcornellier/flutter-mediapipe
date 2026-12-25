@@ -19,9 +19,15 @@ MediaPipe task runtimes on supported platforms.
 | Landmarks and gestures | `FaceLandmarker`, `HandLandmarker`, `PoseLandmarker`, `HolisticLandmarker`, `GestureRecognizer` |
 | Classification and embedding | `ImageClassifier`, `ImageEmbedder` |
 | Segmentation | `ImageSegmenter`, `InteractiveSegmenter` |
+| Tracking | `MaskTracker` |
 
 `InteractiveSegmenter` is Google's stateful stroke-based MagicTouch task. See
 the [Interactive Segmenter guide](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/INTERACTIVE_SEGMENTER.md).
+
+`MaskTracker`, new in 0.8.0, follows chosen objects through a video. This
+version offers it on the CPU on Android, iOS, macOS and Linux, and only Linux
+x64 has run it so far; it is not offered in browsers or on Windows yet. See
+the [Mask Tracker page](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/MASK_TRACKER.md).
 
 ## Installation
 
@@ -54,12 +60,14 @@ before creating a task (`mediapipe_vision.dart` exports the class). See
 ### Native runtimes and the task list
 
 Every vision task runs on Google's MediaPipe vision library with no setting
-(Windows has no Interactive Segmenter), which this package's hook bundles
+(Windows has no Interactive Segmenter or Mask Tracker), which this package's
+hook bundles
 (see [core's guide](https://github.com/google/flutter-mediapipe/blob/main/doc/mediapipe_core.md)).
 
 The `tasks` list only checks the names against the tasks validated on the
 target: a Windows build fails if it names `interactive_segmenter`, which
-Google's Windows library runs too slowly to offer.
+Google's Windows library runs too slowly to offer, or `mask_tracker`, which
+has not been run there.
 
 ```yaml
 hooks:
@@ -197,8 +205,9 @@ supported platforms.
 | Image Embedder | `embed` | `embedForVideo` | `embedAsync` |
 | Image Segmenter | `segment` | `segmentForVideo` | `segmentAsync` |
 
-The stroke-based `InteractiveSegmenter` works on an image with editing strokes
-and has no camera mode. Choose an image in the gallery's still image mode for the
+`MaskTracker` works on the frames of a video only
+([Mask Tracker](#mask-tracker)). The stroke-based `InteractiveSegmenter` works
+on an image with editing strokes and has no camera mode. Choose an image in the gallery's still image mode for the
 ten camera-capable tasks; the Interactive Segmenter page starts with its bundled
 sample image.
 
@@ -219,7 +228,8 @@ once and reuse it for every image or frame.
 [Image Classifier](#image-classifier) ·
 [Image Embedder](#image-embedder) ·
 [Image Segmenter](#image-segmenter) ·
-[Interactive Segmenter](#interactive-segmenter)
+[Interactive Segmenter](#interactive-segmenter) ·
+[Mask Tracker](#mask-tracker)
 
 The samples use each task's defaults. For the options that add to a result,
 such as masks, blendshapes and transformation matrices, for regions of
@@ -535,6 +545,63 @@ Future<ConfidenceMask> selectObject(VisionImage image) async {
 }
 ```
 
+### Mask Tracker
+
+Choose objects in a video and follow them from frame to frame: add each one
+under an id of your own, with points on it (and points outside it), a box
+around it or strokes, then track the frames in order with increasing
+millisecond timestamps. Every result lists the objects with a score (negative
+while the tracker has lost the object), a box and, by default, a binary mask
+the size of the frame. `updateObject`, `removeObject` and `reset` change what
+is tracked; they take effect with the next frame.
+
+New in 0.8.0, on the CPU only. Linux x64 is the only platform that has run it
+so far; it is offered on Android, iOS, macOS and Linux arm64 too, and not yet
+in browsers or on Windows, where `create` throws
+`RuntimeUnavailableException`. See the
+[Mask Tracker page](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/MASK_TRACKER.md).
+
+<!-- sample: samples/vision/mask_tracker/video.dart -->
+```dart
+import 'dart:typed_data';
+
+import 'package:mediapipe_vision/mediapipe_vision.dart';
+
+typedef Frame = ({Uint8List rgba, int width, int height, int milliseconds});
+
+Future<void> followObjectInVideo(Stream<Frame> decodedFrames) async {
+  final tracker = await MaskTracker.create(
+    MaskTrackerOptions(model: VisionModels.maskTracker),
+  );
+  try {
+    // The object under the middle of the first frame, as object 1.
+    await tracker.addObject(
+      1,
+      ObjectSelection(
+        positivePoints: [const NormalizedKeypoint(x: 0.5, y: 0.5)],
+      ),
+    );
+    await for (final frame in decodedFrames) {
+      final result = await tracker.trackForVideo(
+        VisionImage.fromPixels(
+          pixels: frame.rgba,
+          width: frame.width,
+          height: frame.height,
+          format: VisionPixelFormat.rgba,
+        ),
+        timestampMilliseconds: frame.milliseconds,
+      );
+      final object = result.objects.single;
+      // A negative score means the tracker lost the object in this frame.
+      final where = object.score > 0 ? object.boundingBox : 'lost';
+      print('${frame.milliseconds} ms: $where');
+    }
+  } finally {
+    await tracker.dispose();
+  }
+}
+```
+
 The mask holds one confidence per pixel, indexed `y * width + x`, and stays
 valid after the task is disposed.
 
@@ -829,7 +896,8 @@ an iOS GPU path: Face Detector, Face Landmarker, Hand Landmarker, Gesture
 Recognizer, Pose Landmarker, Object Detector, Image Classifier, Image Embedder
 and Image Segmenter.
 
-The Interactive Segmenter is unavailable on Windows. Some GPU paths have
+The Interactive Segmenter and Mask Tracker are unavailable on Windows, and
+Mask Tracker runs on the CPU only on every platform. Some GPU paths have
 upstream limits. Read the
 [per-task matrix](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/VISION_TASKS_STATUS.md)
 before depending on a particular combination.
