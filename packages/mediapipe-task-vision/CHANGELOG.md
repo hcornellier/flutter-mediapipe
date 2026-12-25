@@ -15,16 +15,14 @@
   Google's EdgeTAM `edgetam_S512_m2_fp16.task`. What this first version
   offers, and what has been run
   ([tool/MASK_TRACKER.md](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/MASK_TRACKER.md)):
-  - The CPU on Linux x64 and arm64, macOS arm64, iOS and 64-bit Android.
-    Only Linux x64 has run it: there the package repeats Google's C API
-    exactly on a reference scenario. The comparison with Google's Python
-    API is written but its reference is not generated yet, and the other
-    platforms have not run it.
+  - The CPU on Linux x64 and arm64 and macOS arm64, where CI compares the
+    package with Google's Python API on the runner. Its defaults are
+    Google's.
+  - Not on Android, iOS or Windows, and not on any GPU: the package has not
+    tested it there yet. `queryMaskTrackerCapabilities()` says so and
+    `create` throws `RuntimeUnavailableException`.
   - Not in browsers yet: Google ships the browser task as a WebAssembly
     runtime of its own, which the package's web plugin does not load.
-    `queryMaskTrackerCapabilities()` says so and `create` throws
-    `RuntimeUnavailableException` there. Not on Windows or on any GPU
-    either, which nothing has run.
   - Video mode only; no live stream mode yet. Mask prompts, the tracking
     region, packed masks and raw logits of Google's C API are not exposed.
 
