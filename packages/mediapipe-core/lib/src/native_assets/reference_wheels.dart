@@ -87,8 +87,8 @@ const referenceWheels = <String, ReferenceWheel>{
 /// cannot give: the Audio Transcriber and Text to Speech, new in Google's
 /// 1.2.2 C API, the classic text tasks, whose Language Detector drops
 /// low-probability languages since 1.1.0, and the Interactive Segmenter,
-/// whose masks changed in 1.2.3. It is Google's `mediapipe` 1.4.0 release,
-/// the release of December 11 that the family libraries also come from.
+/// whose masks changed in 1.2.3. It is Google's `mediapipe` 1.5.0 release,
+/// the release of December 18 that the family libraries also come from.
 const releaseReferenceWheels = <String, ReferenceWheel>{
   'macos/arm64': (
     version: '1.5.0',
