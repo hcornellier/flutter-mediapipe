@@ -82,6 +82,18 @@ abstract final class VisionModels {
     sha256: '38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03',
   );
 
+  /// Mask Tracker: Google's EdgeTAM float16 bundle for 512 x 512 frames
+  /// with two memory frames (`edgetam_S512_m2_fp16.task`), the one its guide
+  /// recommends for the CPU and the GPU.
+  static const maskTracker = DownloadAsset(
+    url:
+        'https://huggingface.co/litert-community/'
+        'MediaPipe-MaskTracker-EdgeTAM/resolve/'
+        'c9daf43c6af40a0670c414c0173218f5c67d0ab5/'
+        'edgetam_S512_m2_fp16.task',
+    sha256: '7db57811cc546e85f6437bf84f99b32ed9d01da563e202fd9148124246aa8c5e',
+  );
+
   /// Hand Landmarker: Google's float16 task bundle, version 1.
   static const handLandmarker = DownloadAsset(
     url:
@@ -132,6 +144,7 @@ abstract final class VisionModels {
     'image_embedder': imageEmbedder,
     'image_segmenter': imageSegmenter,
     'interactive_segmenter': interactiveSegmenter,
+    'mask_tracker': maskTracker,
     'hand_landmarker': handLandmarker,
     'gesture_recognizer': gestureRecognizer,
     'pose_landmarker': poseLandmarker,
