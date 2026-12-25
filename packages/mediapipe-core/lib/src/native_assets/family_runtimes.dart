@@ -437,7 +437,9 @@ const _minimumFamilyRelease = (0, 6, 0);
 ///   `mediapipe_retrieval` 0.7.0 was published with the 1.4.0 layout, so the
 ///   1.5.0 layout starts with 0.8.0.
 ///
-/// The vision and decision headers are the same in 1.4.0 and 1.5.0.
+/// The decision headers are the same in 1.4.0 and 1.5.0, and so are the
+/// vision ones but for the new `mask_tracker.h`, which changes no existing
+/// struct.
 const _laterMinimumFamilyReleases = {
   'mediapipe_audio': (0, 7, 0),
   'mediapipe_retrieval': (0, 8, 0),
