@@ -214,6 +214,9 @@ RectF _rect(mp.MpRectF rect) => RectF(
   Arena arena,
   mp.MpImagePtr image,
 ) {
+  if (image == nullptr) {
+    throw const TaskException('Native tracker mask is missing.');
+  }
   final width = mp.MpImageGetWidth(image);
   final height = mp.MpImageGetHeight(image);
   final channels = mp.MpImageGetChannels(image);
@@ -249,6 +252,9 @@ MaskTrackerResult copyMaskTrackerResult(
       'Native tracker returned ${result.masks_count} masks for '
       '${result.objects_count} objects.',
     );
+  }
+  if (result.masks_count > 0 && result.masks == nullptr) {
+    throw const TaskException('Native tracker masks are missing.');
   }
   ObjectMask objectMask(int index) {
     final (width, height, rgba) = _maskPixels(arena, result.masks[index]);

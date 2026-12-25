@@ -134,9 +134,9 @@ Macs, Metal is offered for nine vision tasks again since Google's 1.3.0 library
 (all but Holistic Landmarker, Interactive Segmenter and Mask Tracker). On iPhones, Metal is offered for nine vision tasks and Audio
 Transcriber, tested on an iPhone 15 Pro (iOS 27) with Google's 1.2.2 library;
 iPads were not tested. Every cell is tested in CI on hosted runners, the
-Android emulator, the iOS Simulator and Chromium, Firefox and WebKit, except
-Mask Tracker's: new in 0.8.0, it is offered on the CPU on Linux and macOS
-only, and its CI jobs have not run yet. The [vision status table](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/VISION_TASKS_STATUS.md)
+Android emulator, the iOS Simulator and Chromium, Firefox and WebKit. Mask
+Tracker, new in 0.8.0, is offered and tested on the CPU on Linux and macOS
+only. The [vision status table](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/VISION_TASKS_STATUS.md)
 lists each task, delegate, known upstream limit and physical-device result.
 Ask at run time with the `queryXxxCapabilities()` functions: they report the
 supported delegates and why any other is unavailable.
