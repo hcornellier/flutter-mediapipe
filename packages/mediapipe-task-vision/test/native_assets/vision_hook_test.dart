@@ -112,7 +112,8 @@ void main() {
     // The hook refuses any task missing from these rows, so widening them
     // without adding the task to a platform job would claim coverage nothing
     // proves. Google's Windows library runs the stateful Interactive
-    // Segmenter too slowly to offer, and Mask Tracker has not been run there.
+    // Segmenter too slowly to offer, and Mask Tracker is tested on Linux and
+    // macOS only.
     expect(
       visionRuntimeTasks.keys,
       unorderedEquals(familyRuntimes['vision']!.keys),
@@ -123,7 +124,9 @@ void main() {
         tasks,
         target.startsWith('windows/')
             ? visionTasks.difference({'interactive_segmenter', 'mask_tracker'})
-            : visionTasks,
+            : target.startsWith('linux/') || target.startsWith('macos/')
+            ? visionTasks
+            : visionTasks.difference({'mask_tracker'}),
         reason: target,
       );
     }

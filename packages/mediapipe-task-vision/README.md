@@ -25,8 +25,8 @@ MediaPipe task runtimes on supported platforms.
 the [Interactive Segmenter guide](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/INTERACTIVE_SEGMENTER.md).
 
 `MaskTracker`, new in 0.8.0, follows chosen objects through a video. This
-version offers it on the CPU on Android, iOS, macOS and Linux, and only Linux
-x64 has run it so far; it is not offered in browsers or on Windows yet. See
+version offers it on the CPU on Linux and macOS only: the package has not
+tested it on Android, iOS, Windows or a GPU, or in browsers, yet. See
 the [Mask Tracker page](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/MASK_TRACKER.md).
 
 ## Installation
@@ -60,14 +60,15 @@ before creating a task (`mediapipe_vision.dart` exports the class). See
 ### Native runtimes and the task list
 
 Every vision task runs on Google's MediaPipe vision library with no setting
-(Windows has no Interactive Segmenter or Mask Tracker), which this package's
-hook bundles
+(Windows has no Interactive Segmenter, and only Linux and macOS have Mask
+Tracker), which this package's hook bundles
 (see [core's guide](https://github.com/google/flutter-mediapipe/blob/main/doc/mediapipe_core.md)).
 
 The `tasks` list only checks the names against the tasks validated on the
 target: a Windows build fails if it names `interactive_segmenter`, which
-Google's Windows library runs too slowly to offer, or `mask_tracker`, which
-has not been run there.
+Google's Windows library runs too slowly to offer, and an Android, iOS or
+Windows build if it names `mask_tracker`, which the package has not tested
+there.
 
 ```yaml
 hooks:
@@ -555,10 +556,9 @@ while the tracker has lost the object), a box and, by default, a binary mask
 the size of the frame. `updateObject`, `removeObject` and `reset` change what
 is tracked; they take effect with the next frame.
 
-New in 0.8.0, on the CPU only. Linux x64 is the only platform that has run it
-so far; it is offered on Android, iOS, macOS and Linux arm64 too, and not yet
-in browsers or on Windows, where `create` throws
-`RuntimeUnavailableException`. See the
+New in 0.8.0, on the CPU on Linux and macOS only. The package has not tested
+it on Android, iOS or Windows, on a GPU or in browsers yet, where `create`
+throws `RuntimeUnavailableException` with that reason. See the
 [Mask Tracker page](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/MASK_TRACKER.md).
 
 <!-- sample: samples/vision/mask_tracker/video.dart -->
@@ -896,8 +896,8 @@ an iOS GPU path: Face Detector, Face Landmarker, Hand Landmarker, Gesture
 Recognizer, Pose Landmarker, Object Detector, Image Classifier, Image Embedder
 and Image Segmenter.
 
-The Interactive Segmenter and Mask Tracker are unavailable on Windows, and
-Mask Tracker runs on the CPU only on every platform. Some GPU paths have
+The Interactive Segmenter is unavailable on Windows. Mask Tracker is offered
+on Linux and macOS only, on the CPU. Some GPU paths have
 upstream limits. Read the
 [per-task matrix](https://github.com/google/flutter-mediapipe/blob/main/packages/mediapipe-task-vision/tool/VISION_TASKS_STATUS.md)
 before depending on a particular combination.

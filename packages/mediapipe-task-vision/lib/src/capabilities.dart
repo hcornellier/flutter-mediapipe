@@ -362,21 +362,25 @@ const _maskTrackerWebGap =
     'ships it for the web as a separate WebAssembly runtime, which this '
     "package's browser plugin does not load.";
 
-/// Why Mask Tracker is refused on Windows: nothing has run it there.
-const _maskTrackerWindowsGap =
-    'Mask Tracker is not offered by this package on Windows yet: it has not '
-    "been run on Google's Windows library.";
+/// Why Mask Tracker is refused on Android, iOS and Windows: this package has
+/// not tested it there.
+String _maskTrackerUntested(String platform) =>
+    'Mask Tracker is not offered by this package on $platform yet: this '
+    'package has not tested it there.';
 
 /// Mask Tracker support on an explicit process platform snapshot: the CPU on
-/// Google's vision library on Linux x64 and arm64, macOS arm64, iOS and
-/// 64-bit Android. Only Linux x64 has run it (tool/MASK_TRACKER.md); the
-/// other targets are offered so that CI can. It is refused in browsers
-/// ([_maskTrackerWebGap]), on Windows ([_maskTrackerWindowsGap]) and on
-/// every GPU, which nothing has run either.
+/// Google's vision library on Linux x64 and arm64 and on macOS arm64, the
+/// hosts whose CI job compares it with Google's Python API
+/// (tool/MASK_TRACKER.md). It is refused in browsers ([_maskTrackerWebGap]),
+/// on Android, iOS and Windows ([_maskTrackerUntested]) and on every GPU,
+/// which this package has not tested either. None of these is a limit of
+/// Google's that the package has found.
 TaskCapabilities maskTrackerCapabilitiesForPlatform(TaskPlatform platform) {
   final gap = switch (platform.operatingSystem) {
     'web' => _maskTrackerWebGap,
-    'windows' => _maskTrackerWindowsGap,
+    'android' => _maskTrackerUntested('Android'),
+    'ios' => _maskTrackerUntested('iOS'),
+    'windows' => _maskTrackerUntested('Windows'),
     _ => null,
   };
   return TaskCapabilities.onTargets(
@@ -386,22 +390,17 @@ TaskCapabilities maskTrackerCapabilitiesForPlatform(TaskPlatform platform) {
         'linux/x64': null,
         'linux/arm64': null,
         'macos/arm64': '14.0',
-        'ios/arm64': '15.0',
-        'android/arm64': null,
-        'android/x64': null,
       },
       Delegate.gpu: const {},
     },
     runtimeVersion: tasksRuntimeVersionOn(platform),
     unavailableReasons: {
       Delegate.cpu:
-          gap ??
-          'MaskTracker requires Linux x64 or arm64, macOS arm64, iOS or '
-              '64-bit Android.',
+          gap ?? 'MaskTracker requires Linux x64 or arm64, or macOS arm64.',
       Delegate.gpu:
           gap ??
-          'Mask Tracker runs on the CPU only in this package: its GPU '
-              'delegate has not been run on any platform yet.',
+          'Mask Tracker runs on the CPU only in this package: this package '
+              'has not tested its GPU delegate on any platform.',
     },
   );
 }
