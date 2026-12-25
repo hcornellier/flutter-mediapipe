@@ -31,7 +31,9 @@ enum MaskTrackerMaskType {
 }
 
 /// A rectangle normalized to the input image, from 0 to 1 across its width
-/// and height with the origin at the top left, as Google's `RectF`.
+/// and height with the origin at the top left: Google's `RectF`, as its C,
+/// Python and JavaScript Mask Tracker APIs name the type of a selection's
+/// box and of a tracked object's box. Core's `BoundingBox` is in pixels.
 @immutable
 final class RectF {
   /// Creates a rectangle from its edges; nothing is clamped or ordered.
@@ -90,9 +92,12 @@ void _checkPoints(List<NormalizedKeypoint> points) {
 final class ObjectSelection {
   /// Owns unmodifiable copies of the points. Needs at least a point or a
   /// [box], whose left and top edges come before its right and bottom ones,
-  /// and at most [maxObjectSelectionPoints] points, a box counting as two:
-  /// Google's runtime refuses anything else. Only a point's `x` and `y` are
-  /// read, and they may lie outside the frame.
+  /// and at most [maxObjectSelectionPoints] points, a box counting as two.
+  /// Google's C API refuses anything else, and accepts points and boxes
+  /// that reach outside the frame and a selection of negative points only:
+  /// the probes in test/fixtures/mask_tracker/c_api_reference.json record
+  /// each, and the tests hold this constructor to them. Only a point's `x`
+  /// and `y` are read.
   ObjectSelection({
     List<NormalizedKeypoint> positivePoints = const [],
     List<NormalizedKeypoint> negativePoints = const [],
@@ -253,10 +258,22 @@ final class MaskColor {
 final class ObjectMask {
   /// Owns an unmodifiable copy of [values], [width] times [height] bytes.
   ObjectMask({
+    required int width,
+    required int height,
+    required Uint8List values,
+  }) : this.owning(
+         width: width,
+         height: height,
+         values: Uint8List.fromList(values),
+       );
+
+  /// Takes [values] as they are, without a copy: for the runtime, which has
+  /// just made the buffer and keeps no other reference to it.
+  ObjectMask.owning({
     required this.width,
     required this.height,
     required Uint8List values,
-  }) : values = Uint8List.fromList(values).asUnmodifiableView() {
+  }) : values = values.asUnmodifiableView() {
     if (width <= 0 || height <= 0 || values.length != width * height) {
       throw ArgumentError('Mask dimensions must match the value buffer.');
     }
@@ -327,11 +344,25 @@ final class TrackedObject {
   /// The predicted intersection over union of the mask, from 0 to 1.
   final double iouPrediction;
 
-  /// The object's box in the frame; all zeros while the object is lost.
+  /// The object's box, normalized to the frame; all zeros while the object
+  /// is lost.
   final RectF boundingBox;
 
-  /// The object's mask with [MaskTrackerMaskType.objectMasks], else null.
+  /// The object's mask with [MaskTrackerMaskType.objectMasks], else null;
+  /// empty while the object is lost.
   final ObjectMask? mask;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TrackedObject &&
+      other.id == id &&
+      other.score == score &&
+      other.iouPrediction == iouPrediction &&
+      other.boundingBox == boundingBox &&
+      identical(other.mask, mask);
+
+  @override
+  int get hashCode => Object.hash(id, score, iouPrediction, boundingBox, mask);
 
   @override
   String toString() =>

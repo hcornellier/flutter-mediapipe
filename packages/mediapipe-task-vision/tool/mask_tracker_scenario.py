@@ -9,19 +9,24 @@ compares every value. Standard library only.
 The clip is 256 x 192 RGB, made with integer arithmetic so every language
 builds the same bytes: a textured background, a red disc that moves 6 pixels
 right a frame, a cyan square that moves 4 pixels down a frame and a yellow
-rectangle that stays put.
+rectangle that stays put. A seventh frame, PLAIN, is one flat color with none
+of the shapes, on which every tracked object is lost.
 """
 import base64
 import gzip
 import hashlib
 
-WIDTH, HEIGHT, FRAMES = 256, 192, 6
+WIDTH, HEIGHT, FRAMES = 256, 192, 7
+# The index of the frame without any shape.
+PLAIN = 6
 MODEL = 'edgetam_S512_m2_fp16.task'
 
 
 def frame(index, width=WIDTH, height=HEIGHT):
     """Frame `index` of the clip as RGB bytes: the whole frame, or its top
     left `width` by `height` pixels."""
+    if index == PLAIN:
+        return bytes((50, 70, 90)) * (width * height)
     pixels = bytearray(width * height * 3)
     disc_x, square_top = 70 + 6 * index, 100 + 4 * index
     for y in range(height):
@@ -85,6 +90,8 @@ CASES = [
              'positive_strokes': [[[0.47, 0.8], [0.55, 0.8]]],
              'negative_strokes': [[[0.9, 0.1]]]},
             _track(1, 40),
+            # A frame without the object: Google reports it lost.
+            _track(PLAIN, 80),
         ],
     },
     {
@@ -107,6 +114,22 @@ CASES = [
         'name': 'category_mask_palette',
         'mask_type': 'categoryMask',
         'mask_colors': [],
+        'enable_roi_tracking': True,
+        'frame_size': [WIDTH, HEIGHT],
+        'steps': [
+            {'call': 'addObject', 'id': 3, 'positive': [[0.27, 0.42]],
+             'negative': [], 'box': None},
+            {'call': 'addObject', 'id': 4, 'positive': [[0.76, 0.65]],
+             'negative': [], 'box': None},
+            _track(0, 0),
+        ],
+    },
+    {
+        # Fewer colors than objects: Google's Python documents that the
+        # colors repeat.
+        'name': 'category_mask_one_color',
+        'mask_type': 'categoryMask',
+        'mask_colors': [[0.0, 1.0, 0.0, 1.0]],
         'enable_roi_tracking': True,
         'frame_size': [WIDTH, HEIGHT],
         'steps': [
@@ -197,7 +220,7 @@ def check(cases):
     def box(result, object_id):
         return next(o for o in result['objects'] if o['id'] == object_id)['bounding_box']
 
-    first, second, third, fourth, updated, stroked, restarted, restroked = results(
+    first, second, third, fourth, updated, stroked, restarted, restroked, lost = results(
         'object_masks')
     assert [o['id'] for o in first['objects']] == [1, 2], first
     # The disc moves 6 of 256 pixels right a frame and the square 4 of 192
@@ -216,6 +239,13 @@ def check(cases):
     assert [o['id'] for o in restarted['objects']] == [9] and restarted['timestamp'] == 0
     assert box(restarted, 9)['right'] < 0.45
     assert box(restroked, 9)['top'] > 0.6, restroked
+    # On the frame without it the object is lost, as Google's header says a
+    # lost object is reported: a negative score and an all-zero box. Its mask
+    # is empty.
+    gone = lost['objects'][0]
+    assert gone['id'] == 9 and gone['score'] < 0, gone
+    assert set(gone['bounding_box'].values()) == {0.0}, gone
+    assert gone['mask']['foreground'] == 0, gone
     empty, colored, _ = results('category_mask_colors')
     assert empty['objects'] == [] and empty['category_mask'] is None
     # The background is opaque black. The case's two colors, in the order the
@@ -225,11 +255,18 @@ def check(cases):
         (0, 0, 0, 255), (255, 127, 0, 255), (0, 63, 255, 127)}
     assert colors(results('category_mask_palette')[0]['category_mask']) == {
         (0, 0, 0, 255), (255, 255, 255, 255), (255, 0, 0, 255)}
+    # One color for two objects: both objects have it.
+    one = results('category_mask_one_color')[0]['category_mask']
+    assert colors(one) == {(0, 0, 0, 255), (0, 255, 0, 255)}
+    painted = gzip.decompress(base64.b64decode(one['gzip_base64']))
+    assert sum(painted[i + 1] == 255 and painted[i] == 0
+               for i in range(0, len(painted), 4)) > 4500
     assert all('mask' not in o or o['mask'] is None
                for r in results('no_masks_no_roi_tracking') for o in r['objects'])
     # Every mask is the size of its frame and covers what its box says,
     # within a pixel: a mask read with the wrong row length would not. The
-    # largest difference seen was 0.37 pixels (Google's C API, Linux x64).
+    # largest difference seen was 0.37 pixels (Google's C API, Linux x64). A
+    # lost object's mask is empty and its box all zeros.
     for case in cases:
         width, height = case['frame_size']
         for result in results(case['name']):
@@ -240,6 +277,9 @@ def check(cases):
                     continue
                 assert (mask['width'], mask['height']) == (width, height)
                 extent, reported = mask_extent(mask), tracked['bounding_box']
+                if tracked['score'] < 0:
+                    assert extent is None and set(reported.values()) == {0.0}, tracked
+                    continue
                 assert extent is not None, tracked['id']
                 for edge, size in (('left', width), ('top', height),
                                    ('right', width), ('bottom', height)):
@@ -248,3 +288,42 @@ def check(cases):
     odd = results('odd_frame_size')
     assert [o['id'] for o in odd[0]['objects']] == [1, 2]
     assert all(o['score'] > 0 for r in odd for o in r['objects'])
+
+
+# Calls made on Google's C API alone, to record what it accepts and refuses:
+# the package checks selections before they reach Google, so no test through
+# the package can show what Google itself would say. Each selection is added
+# to a tracker that follows the clip's first frame; `refused` in the recorded
+# answer is Google's status being other than OK.
+def _row(count):
+    return [[round(0.2 + 0.02 * i, 2), 0.42] for i in range(count)]
+
+
+_BOX = {'left': 0.14, 'top': 0.24, 'right': 0.42, 'bottom': 0.60}
+SELECTION_PROBES = [
+    {'name': 'no point and no box', 'positive': [], 'negative': [], 'box': None},
+    {'name': 'eight points', 'positive': _row(5), 'negative': _row(8)[5:], 'box': None},
+    {'name': 'nine points', 'positive': _row(9), 'negative': [], 'box': None},
+    {'name': 'six points and a box', 'positive': _row(6), 'negative': [], 'box': _BOX},
+    {'name': 'seven points and a box', 'positive': _row(7), 'negative': [], 'box': _BOX},
+    {'name': 'a box whose right edge is left of its left edge', 'positive': [], 'negative': [],
+     'box': {**_BOX, 'left': 0.42, 'right': 0.14}},
+    {'name': 'a box whose bottom edge is above its top edge', 'positive': [], 'negative': [],
+     'box': {**_BOX, 'top': 0.60, 'bottom': 0.24}},
+    {'name': 'a box without width', 'positive': [], 'negative': [],
+     'box': {**_BOX, 'right': 0.14}},
+    {'name': 'a box without height', 'positive': [], 'negative': [],
+     'box': {**_BOX, 'bottom': 0.24}},
+    {'name': 'a point outside the frame', 'positive': [[1.5, -0.2]], 'negative': [],
+     'box': None},
+    {'name': 'a box reaching outside the frame', 'positive': [], 'negative': [],
+     'box': {'left': -0.2, 'top': -0.1, 'right': 1.3, 'bottom': 1.2}},
+    {'name': 'negative points only', 'positive': [], 'negative': [[0.76, 0.65]], 'box': None},
+]
+STROKE_PROBES = [
+    {'name': 'strokes without a point', 'positive_strokes': [[]], 'negative_strokes': [[]]},
+    {'name': 'negative strokes only', 'positive_strokes': [],
+     'negative_strokes': [[[0.5, 0.5]]]},
+    {'name': 'a one-point positive stroke', 'positive_strokes': [[[0.27, 0.42]]],
+     'negative_strokes': []},
+]

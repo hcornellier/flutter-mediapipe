@@ -348,6 +348,7 @@ final class MaskTracker implements VisionTask
   Future<void> updateObjectFromStrokes(int id, StrokeSelection strokes)
   RunningMode get runningMode
   static Future<MaskTracker> create(MaskTrackerOptions options)
+  static MaskTracker onBackend(MaskTrackerBackend backend, Delegate delegate)
 enum MaskTrackerMaskType extends Enum
   int get index
   int get nativeValue
@@ -418,6 +419,7 @@ final class ObjectMask
   int get height
   int get width
   new ObjectMask({required int width, required int height, required Uint8List values})
+  new ObjectMask.owning({required int width, required int height, required Uint8List values})
 final class ObjectSelection
   List<NormalizedKeypoint> get negativePoints
   List<NormalizedKeypoint> get positivePoints
@@ -495,8 +497,10 @@ final class TrackedObject
   ObjectMask? get mask
   RectF get boundingBox
   String toString()
+  bool ==(Object other)
   double get iouPrediction
   double get score
+  int get hashCode
   int get id
   new TrackedObject({required int id, required double score, required double iouPrediction, required RectF boundingBox, ObjectMask? mask})
 final class VisionImage
