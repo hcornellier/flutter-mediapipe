@@ -328,15 +328,15 @@
         "gpu": "pending: this package has not tested Mask Tracker on iOS; it refuses the task there until it has"
       },
       "macos": {
-        "cpu": "pending: a green macos-mask-tracker row, which compares the package with Google's Python API on the runner",
+        "cpu": "required",
         "gpu": "pending: this package has not tested Mask Tracker on a GPU; it offers the CPU only"
       },
       "linux": {
-        "cpu": "pending: a green linux-mask-tracker row, which compares the package with Google's Python API on the runner; on one Linux x64 machine the package repeats Google's C API exactly",
+        "cpu": "required",
         "gpu": "pending: this package has not tested Mask Tracker on a GPU; it offers the CPU only"
       },
       "linux-arm64": {
-        "cpu": "pending: a green linux-arm64-mask-tracker row, which compares the package with Google's Python API on the runner",
+        "cpu": "required",
         "gpu": "pending: this package has not tested Mask Tracker on a GPU; it offers the CPU only"
       },
       "windows": {

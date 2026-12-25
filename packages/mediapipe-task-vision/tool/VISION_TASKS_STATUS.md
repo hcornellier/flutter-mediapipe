@@ -91,8 +91,8 @@ iPhones and iPads, and were tested on an iPhone 15 Pro (iOS 27) with Google's
   to compare with and are checked without one [d].
 - **Mask Tracker**, new in 0.8.0, is not covered by the entries above. The
   Linux and macOS jobs compare it with Google's Python API on the runner
-  (`tool/test_mask_tracker.py`), but none has run yet; so far one Linux x64
-  machine has compared it with Google's C API [m].
+  (`tool/test_mask_tracker.py`) and with Google's C API, and require every
+  value to be equal [m].
 - **Linux and Windows:** `tool/test_desktop.py` compares every task with
   references the pinned wheel generates on the same runner, then builds and
   runs a Flutter app. Linux GPU is checked on CI runners, x64 and arm64,
@@ -251,11 +251,10 @@ or 1.5.0 unless it says so.
   - Linux x64 and arm64 and macOS arm64 offer the CPU. `tool/test_mask_tracker.py`,
     which the desktop and macOS workflows run, generates a reference with
     Google's 1.5.0 Python API on the runner and holds the package to it
-    (`test/mask_tracker_test.dart`). No run of it exists yet, so the coverage
-    matrix keeps these cells pending. What has run: on one Linux x64 machine
-    (an AMD EPYC 7B12, December 25, 2026) the package repeats Google's C
-    API, called without the package, bit for bit, for every score, box and
-    mask of a five-tracker scenario.
+    (`test/mask_tracker_test.dart`). On GitHub's Linux x64, Linux arm64 and
+    macOS arm64 runners (December 25, 2026) the package repeats that
+    reference, and Google's C API called without the package, bit for bit,
+    for every score, box and mask of a six-tracker scenario.
   - Android, iOS and Windows: the package has not tested it there, so it
     refuses it.
   - No GPU has been tested, so every target offers the CPU only.

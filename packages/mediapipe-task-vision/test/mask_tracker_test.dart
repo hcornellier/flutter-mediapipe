@@ -219,11 +219,11 @@ String? _hostCpu() {
 /// Google's CPU inference (XNNPACK) picks its kernels by CPU, so only the CPU
 /// a reference was made on is expected to repeat it. There every value must be
 /// equal: on the C API reference's host (an AMD EPYC 7B12, Linux x64,
-/// December 25, 2026) the package repeated it bit for bit in every run, so
-/// nothing is allowed for. Whether Google's Python API and the package agree
-/// as exactly on one machine has not been measured; the same rule applies
-/// until a run says otherwise, and a failure prints the differences. Another
-/// CPU gets [_sanity] bounds, which are not measured tolerances.
+/// December 25, 2026) the package repeated it bit for bit in every run, and
+/// on GitHub's Linux x64, Linux arm64 and macOS arm64 runners it repeated
+/// both the C API reference and Google's Python API reference made there bit
+/// for bit, so nothing is allowed for, and a failure prints the differences.
+/// Another CPU gets [_sanity] bounds, which are not measured tolerances.
 final class Reference {
   Reference(this.name, this.json, {required bool sameHost})
     : exact =

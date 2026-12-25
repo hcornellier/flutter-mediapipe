@@ -89,19 +89,19 @@ score, box and mask pixel to be equal:
   (`tool/generate_mask_tracker_c_api_reference.py`). This shows that the
   bindings, the worker isolate and the result copy add or lose nothing.
 
-**That test has not run yet.** The workflow steps exist (`desktop.yaml`,
-`main.yaml`), but no run has happened, and the Python generator has never met
-Google's wheel. Whether Google's Python and the package agree exactly on one
-machine is therefore not measured; if they do not, the test fails and prints
-the differences, and the tolerance should be set from those numbers. Until a
-run is green, the coverage matrix keeps the Linux and macOS cells pending.
+What has run, on December 25, 2026, with the library the hook pins and the
+pinned model, on GitHub's `ubuntu-24.04` (x64, an AMD EPYC 9V45),
+`ubuntu-24.04-arm` (arm64) and `macos-15` (arm64, an Apple M1) runners, and
+before that on one Linux x64 machine (an AMD EPYC 7B12 without a GPU):
 
-What has run, on one machine (Linux x64, an AMD EPYC 7B12 without a GPU, on
-December 25, 2026, with the library the hook pins and the pinned model):
-
-- The package repeats the C API reference bit for bit: the largest difference
-  in any score, predicted IoU, box or mask pixel was 0, for all six trackers
-  and for padded RGB, RGBA and BGRA frames and a model passed as bytes.
+- On each runner the package repeats the reference Google's Python API made
+  there bit for bit: the largest difference in any score, predicted IoU, box,
+  mask pixel or color-coded mask pixel was 0, for all six trackers. No
+  tolerance is allowed, and a difference fails the test and prints the numbers.
+- On each of the four machines the package repeats the C API reference made
+  there bit for bit: the largest difference in any score, predicted IoU, box
+  or mask pixel was 0, for all six trackers and for padded RGB, RGBA and BGRA
+  frames and a model passed as bytes.
 - `test/fixtures/mask_tracker/c_api_reference.json` is that reference. Its
   `probes` record what Google's C API answered to calls the package never
   lets through, and the tests hold the package's own checks to them (next
