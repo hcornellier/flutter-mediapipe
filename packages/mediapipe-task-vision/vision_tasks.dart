@@ -12,10 +12,12 @@ const visionTasks = {
   'image_embedder',
   'image_segmenter',
   'interactive_segmenter',
+  'mask_tracker',
   'object_detector',
   'pose_landmarker',
 };
 
+// Every task but the Interactive Segmenter and Mask Tracker.
 const _windowsVisionTasks = {
   'face_detector',
   'face_landmarker',
@@ -43,7 +45,7 @@ const visionRuntimeTasks = <String, Set<String>>{
   // task there, though no capability claims it.
   'android/arm': visionTasks,
   // Google's Windows libraries export the stateful Interactive Segmenter but
-  // run a stroke in about 25 seconds.
+  // run a stroke in about 25 seconds. Mask Tracker has not been run there.
   'windows/x64': _windowsVisionTasks,
   'windows/arm64': _windowsVisionTasks,
 };
