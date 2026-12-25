@@ -427,7 +427,22 @@ const _minimumFamilyRelease = (0, 6, 0);
 /// 0.7.0 moved to MediaPipe 1.4.0, whose `MpTextEmbedderOptions` ends in a
 /// `sentence_piece_model_path` that an older `mediapipe_text` does not
 /// allocate. No other family's options changed layout in 1.4.0.
-const _laterMinimumFamilyReleases = {'mediapipe_text': (0, 7, 0)};
+///
+/// 0.8.0 moved to MediaPipe 1.5.0, which changed two more:
+///
+/// - `MpAudioTranscriberOptions` ends in a `language` that `mediapipe_audio`
+///   allocates from 0.7.0.
+/// - `MpSemanticRetrieverOptions` lost its `text_embedder` and
+///   `image_embedder` fields, and Universal Embedder's audio calls changed.
+///   `mediapipe_retrieval` 0.7.0 was published with the 1.4.0 layout, so the
+///   1.5.0 layout starts with 0.8.0.
+///
+/// The vision and decision headers are the same in 1.4.0 and 1.5.0.
+const _laterMinimumFamilyReleases = {
+  'mediapipe_audio': (0, 7, 0),
+  'mediapipe_retrieval': (0, 8, 0),
+  'mediapipe_text': (0, 7, 0),
+};
 
 /// Stops the build when [packageRoot] is a pub.dev release of [package]
 /// older than its minimum ([_laterMinimumFamilyReleases], or
