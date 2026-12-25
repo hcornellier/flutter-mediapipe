@@ -314,6 +314,40 @@
         "gpu": "unsupported: Google builds the Windows runtime without GPU"
       }
     },
+    "mask_tracker": {
+      "web": {
+        "cpu": "pending: load Google's separate Mask Tracker WebAssembly runtime in the browser plugin; the package refuses the task in browsers until then",
+        "gpu": "pending: load Google's separate Mask Tracker WebAssembly runtime in the browser plugin; the package refuses the task in browsers until then"
+      },
+      "android": {
+        "cpu": "pending: a CI row; not run on Android yet",
+        "gpu": "pending: no GPU has run Mask Tracker; the package offers the CPU only"
+      },
+      "ios": {
+        "cpu": "pending: a CI row; not run on iOS yet",
+        "gpu": "pending: no GPU has run Mask Tracker; the package offers the CPU only"
+      },
+      "macos": {
+        "cpu": "pending: a CI row; not run on macOS yet",
+        "gpu": "pending: no GPU has run Mask Tracker; the package offers the CPU only"
+      },
+      "linux": {
+        "cpu": "pending: a CI row; on one Linux x64 host the package repeats Google's C API exactly (test/mask_tracker_test.dart); Google's Python reference is not generated yet",
+        "gpu": "pending: no GPU has run Mask Tracker; the package offers the CPU only"
+      },
+      "linux-arm64": {
+        "cpu": "pending: a CI row; not run on Linux arm64 yet",
+        "gpu": "pending: no GPU has run Mask Tracker; the package offers the CPU only"
+      },
+      "windows": {
+        "cpu": "pending: Mask Tracker has not been run on Windows; the package refuses the task there until it has",
+        "gpu": "pending: Mask Tracker has not been run on Windows; the package refuses the task there until it has"
+      },
+      "windows-arm64": {
+        "cpu": "pending: Mask Tracker has not been run on Windows; the package refuses the task there until it has",
+        "gpu": "pending: Mask Tracker has not been run on Windows; the package refuses the task there until it has"
+      }
+    },
     "object_detector": {
       "web": {
         "cpu": "required",

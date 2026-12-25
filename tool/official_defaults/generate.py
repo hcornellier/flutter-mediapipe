@@ -35,8 +35,10 @@ VERSION = '1.5.0'
 LEGACY_VERSION = '1.2.3'
 
 # Each task's options header in a prebuilt archive: (family, path). 1.5.0's
-# vision/mask_tracker/mask_tracker.h is not listed: the packages do not expose
-# Mask Tracker, and its MpMaskTrackerOptions has no "Suggested default".
+# vision/mask_tracker/mask_tracker.h is not listed yet: its
+# MpMaskTrackerOptions has no "Suggested default", and supplement.json has no
+# quoted source for MaskTrackerOptions' defaults (a mask per object,
+# region-of-interest tracking on), so the table does not check them.
 HEADERS = [
     ('audio', 'audio/audio_classifier/audio_classifier.h'),
     ('audio', 'audio/audio_transcriber/audio_transcriber.h'),
