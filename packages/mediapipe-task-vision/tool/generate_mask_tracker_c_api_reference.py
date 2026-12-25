@@ -9,11 +9,17 @@ bindings but the library itself. test/mask_tracker_test.dart compares the
 package with its output, which shows that the bindings, the worker and the
 result copying add or lose nothing.
 
-It needs only the Python standard library. The library is the one the vision
-package's hook downloads and pins (`familyRuntimes['vision']` in core's
-family_runtimes.dart); `dart test` in the package leaves it at
-`.dart_tool/lib/`. The model is the package's pin, from
-`dart tool/download_models.dart mask_tracker`.
+Besides the scenario it records probes: calls the package never lets through
+to Google (an empty selection, too many points, a box with its edges the
+wrong way round, a timestamp that does not increase and so on), with Google's
+status for each, so that the package's own checks can be held to what Google
+accepts and refuses.
+
+It needs only the Python standard library, on Linux and macOS. The library is
+the one the vision package's hook downloads and pins
+(`familyRuntimes['vision']` in core's family_runtimes.dart); `dart test` in
+the package leaves it under `.dart_tool/`. The model is the package's pin,
+from `dart tool/download_models.dart mask_tracker`.
 
     python3 -B tool/generate_mask_tracker_c_api_reference.py
 
@@ -26,6 +32,7 @@ import hashlib
 from pathlib import Path
 import platform
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'mediapipe-core/tool'))
@@ -40,9 +47,10 @@ RUNTIMES = PACKAGE.parent / 'mediapipe-core/lib/src/native_assets/family_runtime
 
 MP_DELEGATE_CPU = 1
 MP_HOST_ENVIRONMENT_PYTHON = 3
-MP_HOST_SYSTEM_LINUX = 1
+MP_HOST_SYSTEMS = {'Linux': 1, 'Darwin': 2}
 MP_RUNNING_MODE_VIDEO = 2
 MP_IMAGE_FORMAT_SRGB = 1
+MP_IMAGE_FORMAT_SRGBA = 2
 MASK_TYPES = {'none': 0, 'objectMasks': 1, 'categoryMask': 2}
 
 
@@ -160,23 +168,29 @@ class CApi:
         self.lib.MpErrorFree.restype = None
         self.lib.MpMaskTrackerCloseResult.restype = None
         for name in ('MpImageGetWidth', 'MpImageGetHeight', 'MpImageGetChannels',
-                     'MpImageGetByteDepth'):
+                     'MpImageGetByteDepth', 'MpImageGetWidthStep'):
             getattr(self.lib, name).argtypes = [ctypes.c_void_p]
             getattr(self.lib, name).restype = ctypes.c_int
         self.lib.MpImageFree.argtypes = [ctypes.c_void_p]
         self.lib.MpImageFree.restype = None
 
-    def call(self, name, *arguments):
-        """Calls `name` with a trailing `char** error_msg`; raises on a status
-        other than kMpOk."""
+    def status(self, name, *arguments):
+        """Calls `name` with a trailing `char** error_msg` and returns
+        Google's status (0 is kMpOk) and message."""
         function = getattr(self.lib, name)
         function.restype = ctypes.c_int
         error = ctypes.c_void_p()
         status = function(*arguments, ctypes.byref(error))
+        message = ''
+        if error.value:
+            message = ctypes.string_at(error.value).decode('utf-8', 'replace')
+            self.lib.MpErrorFree(error)
+        return status, message
+
+    def call(self, name, *arguments):
+        """As `status`, but raises on a status other than kMpOk."""
+        status, message = self.status(name, *arguments)
         if status != 0:
-            message = ctypes.string_at(error.value).decode('utf-8', 'replace') if error.value else ''
-            if error.value:
-                self.lib.MpErrorFree(error)
             raise RuntimeError(f'{name} returned status {status}: {message}')
 
     def image(self, rgb, width, height):
@@ -248,26 +262,35 @@ def rect(native):
     return {edge: native.__getattribute__(edge) for edge in ('left', 'top', 'right', 'bottom')}
 
 
-def run_case(api, model, case, host_environment):
-    frames = scenario.frame_images(case)
+def create(api, model, host_environment, mask_type='objectMasks', mask_colors=(),
+           enable_roi_tracking=True):
+    """A tracker on the CPU in VIDEO mode, from zeroed options but for these
+    settings, as the package creates it."""
     options = MpMaskTrackerOptions()
     base = options.base_options
     base.model_asset_path = str(model).encode()
     base.file_descriptor = -1
     base.delegate = MP_DELEGATE_CPU
     base.host_environment = host_environment
-    base.host_system = MP_HOST_SYSTEM_LINUX
+    base.host_system = MP_HOST_SYSTEMS[platform.system()]
     base.host_version = platform.python_version().encode()
     options.running_mode = MP_RUNNING_MODE_VIDEO
-    options.mask_type = MASK_TYPES[case['mask_type']]
-    colors = (MpMaskTrackerMaskColor * len(case['mask_colors']))(
-        *[MpMaskTrackerMaskColor(*color) for color in case['mask_colors']])
-    if case['mask_colors']:
+    options.mask_type = MASK_TYPES[mask_type]
+    colors = (MpMaskTrackerMaskColor * len(mask_colors))(
+        *[MpMaskTrackerMaskColor(*color) for color in mask_colors])
+    if mask_colors:
         options.mask_colors = colors
-    options.mask_colors_count = len(case['mask_colors'])
-    options.enable_roi_tracking = case['enable_roi_tracking']
+    options.mask_colors_count = len(mask_colors)
+    options.enable_roi_tracking = enable_roi_tracking
     tracker = ctypes.c_void_p()
     api.call('MpMaskTrackerCreate', ctypes.byref(options), ctypes.byref(tracker))
+    return tracker
+
+
+def run_case(api, model, case, host_environment):
+    frames = scenario.frame_images(case)
+    tracker = create(api, model, host_environment, case['mask_type'], case['mask_colors'],
+                     case['enable_roi_tracking'])
     steps = []
     try:
         for step in case['steps']:
@@ -346,44 +369,209 @@ def track(api, tracker, case, rgb, timestamp):
         api.lib.MpMaskTrackerCloseResult(ctypes.byref(result))
 
 
+def probes(api, model, host_environment):
+    """What Google's C API says to calls the package never lets through, and
+    how it lays out the rows of its images."""
+    def answer(status, message):
+        return {'status': status, 'refused': status != 0, 'message': message}
+
+    def frame(tracker, index, timestamp):
+        image = api.image(scenario.frame(index), scenario.WIDTH, scenario.HEIGHT)
+        result = MpMaskTrackerResult()
+        try:
+            status, message = api.status('MpMaskTrackerTrackForVideo', tracker, image,
+                                         ctypes.c_int64(timestamp), ctypes.byref(result))
+        finally:
+            api.lib.MpImageFree(image)
+        if status == 0:
+            api.lib.MpMaskTrackerCloseResult(ctypes.byref(result))
+        return answer(status, message)
+
+    report = {'selections': [], 'strokes': [], 'objects': [], 'timestamps': [], 'rows': {}}
+    tracker = create(api, model, host_environment)
+    try:
+        for index, probe in enumerate(scenario.SELECTION_PROBES):
+            keep = []
+            selection = object_selection(probe, keep)
+            report['selections'].append({**probe, **answer(*api.status(
+                'MpMaskTrackerAddObject', tracker, ctypes.c_int(100 + index),
+                ctypes.byref(selection)))})
+        for index, probe in enumerate(scenario.STROKE_PROBES):
+            keep = []
+            selection = stroke_selection(probe, keep)
+            report['strokes'].append({**probe, **answer(*api.status(
+                'MpMaskTrackerAddObjectFromStrokes', tracker, ctypes.c_int(200 + index),
+                ctypes.byref(selection)))})
+        # The accepted selections track without an error.
+        report['timestamps'].append({'name': 'a first frame at 10', **frame(tracker, 0, 10)})
+        report['timestamps'].append({'name': 'the same timestamp again', **frame(tracker, 1, 10)})
+        report['timestamps'].append({'name': 'an earlier timestamp', **frame(tracker, 1, 5)})
+        report['timestamps'].append({'name': 'a later timestamp after the two refusals',
+                                     **frame(tracker, 1, 20)})
+        api.call('MpMaskTrackerReset', tracker)
+        report['timestamps'].append({'name': 'timestamp 0 after a reset', **frame(tracker, 0, 0)})
+        keep = []
+        point = object_selection({'positive': [[0.27, 0.42]], 'negative': [], 'box': None}, keep)
+
+        def add(object_id):
+            return answer(*api.status('MpMaskTrackerAddObject', tracker, ctypes.c_int(object_id),
+                                      ctypes.byref(point)))
+
+        report['objects'].append({'name': 'a new id', **add(1)})
+        report['objects'].append({'name': 'an id already tracked', **add(1)})
+        report['objects'].append({'name': 'updating an id that is not tracked', **answer(
+            *api.status('MpMaskTrackerUpdateObject', tracker, ctypes.c_int(77),
+                        ctypes.byref(point)))})
+        report['objects'].append({'name': 'removing an id that is not tracked', **answer(
+            *api.status('MpMaskTrackerRemoveObject', tracker, ctypes.c_int(77)))})
+        report['objects'].append({'name': 'a negative id', **add(-5)})
+        # How many objects one tracker takes: ids are added until one fails.
+        accepted, last = 2, None
+        for object_id in range(300, 364):
+            last = add(object_id)
+            if last['refused']:
+                break
+            accepted += 1
+        report['objects'].append({'name': 'one object more than the tracker takes',
+                                  'accepted_before': accepted, **last})
+    finally:
+        api.call('MpMaskTrackerClose', tracker)
+
+    # Rows: an RGBA image 5 pixels wide, and the object mask of a 251-pixel
+    # frame. `width_step` is what MpImageGetWidthStep reports; `packed` is
+    # whether MpImageDataUint8 nevertheless returned 4 * width bytes a row.
+    width, height = 5, 3
+    data = bytes((7 * i + 3) % 256 for i in range(width * height * 4))
+    image = ctypes.c_void_p()
+    api.call('MpImageCreateFromUint8Data', ctypes.c_int(MP_IMAGE_FORMAT_SRGBA),
+             ctypes.c_int(width), ctypes.c_int(height), data, ctypes.c_int(len(data)),
+             ctypes.byref(image))
+    try:
+        pointer = ctypes.POINTER(ctypes.c_uint8)()
+        api.call('MpImageDataUint8', image, ctypes.byref(pointer))
+        report['rows']['a 5 x 3 RGBA image'] = {
+            'width': width, 'width_step': api.lib.MpImageGetWidthStep(image),
+            'packed': ctypes.string_at(pointer, len(data)) == data}
+    finally:
+        api.lib.MpImageFree(image)
+    odd_width, odd_height = 251, 189
+    tracker = create(api, model, host_environment)
+    try:
+        keep = []
+        point = object_selection({'positive': [[0.28, 0.42]], 'negative': [], 'box': None}, keep)
+        api.call('MpMaskTrackerAddObject', tracker, ctypes.c_int(1), ctypes.byref(point))
+        image = api.image(scenario.frame(0, odd_width, odd_height), odd_width, odd_height)
+        result = MpMaskTrackerResult()
+        try:
+            api.call('MpMaskTrackerTrackForVideo', tracker, image, ctypes.c_int64(0),
+                     ctypes.byref(result))
+        finally:
+            api.lib.MpImageFree(image)
+        try:
+            report['rows']['the object mask of a 251 x 189 frame'] = {
+                'width': api.lib.MpImageGetWidth(ctypes.c_void_p(result.masks[0])),
+                'width_step': api.lib.MpImageGetWidthStep(ctypes.c_void_p(result.masks[0]))}
+        finally:
+            api.lib.MpMaskTrackerCloseResult(ctypes.byref(result))
+    finally:
+        api.call('MpMaskTrackerClose', tracker)
+    return report
+
+
+def check_probes(report):
+    """Fails unless the probes show what the package's checks and documents
+    rely on; the values themselves are the reference's."""
+    def refused(group, name):
+        return next(p for p in report[group] if p['name'] == name)['refused']
+
+    # The header's limits: a point or a box, and at most 8 points, a box
+    # counting as 2.
+    assert refused('selections', 'no point and no box')
+    assert not refused('selections', 'eight points')
+    assert refused('selections', 'nine points')
+    assert not refused('selections', 'six points and a box')
+    assert refused('selections', 'seven points and a box')
+    assert not refused('timestamps', 'a first frame at 10')
+    assert refused('timestamps', 'the same timestamp again')
+    assert refused('timestamps', 'an earlier timestamp')
+    assert not refused('timestamps', 'a later timestamp after the two refusals')
+    assert not refused('timestamps', 'timestamp 0 after a reset')
+    assert not refused('objects', 'a new id') and refused('objects', 'an id already tracked')
+    # The 5-pixel image's rows are padded, and the accessor removes the
+    # padding: the case that shows a reader must not use the width step.
+    row = report['rows']['a 5 x 3 RGBA image']
+    assert row['width_step'] > 4 * row['width'] and row['packed'], row
+    # So are the rows of the odd-sized frame's mask, which is why the
+    # scenario has that case.
+    row = report['rows']['the object mask of a 251 x 189 frame']
+    assert row['width_step'] > 4 * row['width'], row
+
+
 def cpu_model():
-    """The host CPU as /proc/cpuinfo names it: XNNPACK picks its kernels by
-    CPU, so the test holds another CPU to this reference less strictly."""
-    for line in Path('/proc/cpuinfo').read_text().splitlines():
-        if line.startswith('model name'):
-            return line.split(':', 1)[1].strip()
-    return platform.processor()
+    """The host CPU's name: XNNPACK picks its kernels by CPU, so the test
+    holds another CPU to this reference less strictly."""
+    cpuinfo = Path('/proc/cpuinfo')
+    if cpuinfo.is_file():
+        for line in cpuinfo.read_text().splitlines():
+            if line.startswith('model name'):
+                return line.split(':', 1)[1].strip()
+    if platform.system() == 'Darwin':
+        return subprocess.run(['sysctl', '-n', 'machdep.cpu.brand_string'], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    return platform.processor() or platform.machine()
+
+
+def host():
+    """This host's build target and the file name of Google's library for
+    it."""
+    key = (platform.system(), platform.machine().lower())
+    if key in (('Linux', 'x86_64'), ('Linux', 'amd64')):
+        return 'linux/x64', 'libmediapipe_tasks_vision.so'
+    if key == ('Linux', 'aarch64'):
+        return 'linux/arm64', 'libmediapipe_tasks_vision.so'
+    if key == ('Darwin', 'arm64'):
+        return 'macos/arm64', 'libmediapipe_tasks_vision.dylib'
+    raise SystemExit(f'No vision library is read here for {key}.')
+
+
+def hook_library(target, name):
+    """The pinned library where the package's hook left it under
+    .dart_tool/, found by its digest."""
+    pinned = pinned_library_sha256(target)
+    for path in sorted((PACKAGE / '.dart_tool').rglob(name)):
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == pinned:
+            return path
+    raise SystemExit(f'No {name} with digest {pinned} under {PACKAGE / ".dart_tool"}; '
+                     'run `dart test test/mask_tracker_api_test.dart` first.')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--library', type=Path,
-                        default=PACKAGE / '.dart_tool/lib/libmediapipe_tasks_vision.so')
+                        help="Google's pinned vision library; by default the copy the "
+                             "package's hook left under .dart_tool/")
     parser.add_argument('--model', type=Path, default=PACKAGE / 'models' / scenario.MODEL)
     parser.add_argument('--output', type=Path,
                         default=PACKAGE / 'test/fixtures/mask_tracker/c_api_reference.json')
     parser.add_argument('--host-environment', type=int, default=MP_HOST_ENVIRONMENT_PYTHON,
                         help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if (platform.system(), platform.machine().lower()) not in (
-            ('Linux', 'x86_64'), ('Linux', 'amd64'), ('Linux', 'aarch64')):
-        raise SystemExit('This tool loads Google\'s Linux vision library.')
-    target = 'linux/arm64' if platform.machine().lower() == 'aarch64' else 'linux/x64'
+    target, name = host()
     for structure, size in ABI.items():
         assert ctypes.sizeof(structure) == size, (structure.__name__, ctypes.sizeof(structure))
-    library_sha256 = hashlib.sha256(args.library.read_bytes()).hexdigest()
+    library = args.library or hook_library(target, name)
+    library_sha256 = hashlib.sha256(library.read_bytes()).hexdigest()
     assert library_sha256 == pinned_library_sha256(target), library_sha256
     model_digest = hashlib.sha256(args.model.read_bytes()).hexdigest()
     assert model_digest == model_sha256(scenario.MODEL), model_digest
-    api = CApi(args.library)
+    api = CApi(library)
     cases = [run_case(api, args.model, case, args.host_environment)
              for case in scenario.CASES]
-    scenario.check(cases)
     version = re.search(r"^const familyRuntimeVersion = '([^']+)';",
                         RUNTIMES.read_text(encoding='utf-8'), re.M).group(1)
     report = {
         'source': "Google's C API (MpMaskTracker*), called through ctypes; not Google's Python API",
-        'runtime': f'libmediapipe_tasks_vision.so {version}',
+        'runtime': f'{name} {version}',
         'library_sha256': library_sha256,
         'model': scenario.MODEL,
         'model_sha256': model_digest,
@@ -391,10 +579,15 @@ def main():
         'host': {'target': target, 'cpu': cpu_model()},
         'frames': scenario.frames_report(),
         'cases': cases,
+        'probes': probes(api, args.model, args.host_environment),
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(reference_json(report) + '\n')
     print(f'Wrote {args.output}')
+    # After the file is written, so a run whose answers fail the checks still
+    # leaves them to read.
+    scenario.check(cases)
+    check_probes(report['probes'])
 
 
 if __name__ == '__main__':

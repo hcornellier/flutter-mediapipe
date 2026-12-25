@@ -21,17 +21,28 @@ import 'package:test/test.dart';
 //   this package (tool/generate_mask_tracker_c_api_reference.py). It proves
 //   the bindings, the worker and the result copy, not Google's Python.
 // - official_reference.json: what Google's Python API answers
-//   (tool/generate_mask_tracker_reference.py). Its test is skipped while the
-//   file is absent.
+//   (tool/generate_mask_tracker_reference.py). It is not checked in: CI
+//   makes it on the runner (tool/test_mask_tracker.py), and without it the
+//   test is skipped.
 //
-// MEDIAPIPE_MASK_TRACKER_REFERENCE_DIR names a folder holding references made
-// on this machine, which replace the checked-in ones.
+// MEDIAPIPE_MASK_TRACKER_REFERENCE_DIR names a folder of references made on
+// this machine, which the package must repeat exactly; a reference it lacks
+// is read from the fixtures. MEDIAPIPE_REQUIRE_MASK_TRACKER_REFERENCE=1, which
+// CI sets, turns a missing model or Python reference from a skip into a
+// failure.
 
 const fixtures = 'test/fixtures/mask_tracker';
 const model = 'models/edgetam_S512_m2_fp16.task';
 const _width = 256, _height = 192;
 
-final String? _missingModel = File(model).existsSync()
+/// The clip's seven frames; the last has no shape, so every object is lost
+/// on it.
+const _frames = 7, _plain = 6;
+
+final _required =
+    Platform.environment['MEDIAPIPE_REQUIRE_MASK_TRACKER_REFERENCE'] == '1';
+
+final String? _missingModel = _required || File(model).existsSync()
     ? null
     : 'No Mask Tracker model at $model; run '
           '`dart tool/download_models.dart mask_tracker`.';
@@ -39,16 +50,30 @@ final String? _missingModel = File(model).existsSync()
 final _sameHostDirectory =
     Platform.environment['MEDIAPIPE_MASK_TRACKER_REFERENCE_DIR'];
 
+/// The reference [name] made on this machine, when there is one.
+File? _sameHostFile(String name) {
+  if (_sameHostDirectory == null) return null;
+  final file = File('$_sameHostDirectory/$name');
+  return file.existsSync() ? file : null;
+}
+
 File _referenceFile(String name) =>
-    File('${_sameHostDirectory ?? fixtures}/$name');
+    _sameHostFile(name) ?? File('$fixtures/$name');
 
 /// Frame [index] of the scenario's clip, as tool/mask_tracker_scenario.py
 /// makes it: a textured background, a red disc moving right, a cyan square
-/// moving down and a yellow rectangle.
+/// moving down and a yellow rectangle; or, for [_plain], one flat color
+/// without any of them.
 ///
 /// [width] and [height] keep the frame's top left pixels only.
 Uint8List clipFrame(int index, {int width = _width, int height = _height}) {
   final pixels = Uint8List(width * height * 3);
+  if (index == _plain) {
+    for (var i = 0; i < pixels.length; i += 3) {
+      pixels.setRange(i, i + 3, const [50, 70, 90]);
+    }
+    return pixels;
+  }
   final discX = 70 + 6 * index, squareTop = 100 + 4 * index;
   for (var y = 0; y < height; y++) {
     for (var x = 0; x < width; x++) {
@@ -173,12 +198,18 @@ Uint8List _unpack(Map<String, dynamic> packed) {
   return bytes;
 }
 
-/// This host's CPU as /proc/cpuinfo names it, or null where there is none.
+/// This host's CPU as the generators name it (/proc/cpuinfo's model name, or
+/// macOS's `machdep.cpu.brand_string`), or null where neither exists.
 String? _hostCpu() {
   final cpuinfo = File('/proc/cpuinfo');
-  if (!cpuinfo.existsSync()) return null;
-  for (final line in cpuinfo.readAsLinesSync()) {
-    if (line.startsWith('model name')) return line.split(':').last.trim();
+  if (cpuinfo.existsSync()) {
+    for (final line in cpuinfo.readAsLinesSync()) {
+      if (line.startsWith('model name')) return line.split(':').last.trim();
+    }
+  }
+  if (Platform.isMacOS) {
+    final brand = Process.runSync('sysctl', ['-n', 'machdep.cpu.brand_string']);
+    if (brand.exitCode == 0) return (brand.stdout as String).trim();
   }
   return null;
 }
@@ -187,14 +218,16 @@ String? _hostCpu() {
 ///
 /// Google's CPU inference (XNNPACK) picks its kernels by CPU, so only the CPU
 /// a reference was made on is expected to repeat it. There every value must be
-/// equal: on the reference's host (an AMD EPYC 7B12, Linux x64, December 25,
-/// 2026) the package repeated the C API reference bit for bit in every run,
-/// so nothing is allowed for. Another CPU gets [_sanity] bounds, which are
-/// not measured tolerances, and the differences are printed.
+/// equal: on the C API reference's host (an AMD EPYC 7B12, Linux x64,
+/// December 25, 2026) the package repeated it bit for bit in every run, so
+/// nothing is allowed for. Whether Google's Python API and the package agree
+/// as exactly on one machine has not been measured; the same rule applies
+/// until a run says otherwise, and a failure prints the differences. Another
+/// CPU gets [_sanity] bounds, which are not measured tolerances.
 final class Reference {
-  Reference(this.name, this.json)
+  Reference(this.name, this.json, {required bool sameHost})
     : exact =
-          _sameHostDirectory != null ||
+          sameHost ||
           ((json['host'] as Map<String, dynamic>)['cpu'] == _hostCpu() &&
               (json['host'] as Map<String, dynamic>)['target'] ==
                   switch (Abi.current()) {
@@ -213,17 +246,36 @@ final class Reference {
   /// The largest differences seen, printed when the suite ends.
   final worst = <String, double>{};
 
-  void record(String what, double difference) =>
-      worst[what] = math.max(worst[what] ?? 0, difference);
+  /// Where the first value that differs was seen.
+  String? firstDifference;
+
+  void record(String what, double difference, String where) {
+    worst[what] = math.max(worst[what] ?? 0, difference);
+    if (difference != 0) firstDifference ??= '$what at $where';
+  }
+
+  /// Fails an [exact] reference that the package did not repeat, after the
+  /// whole test, so that the failure names every kind of difference.
+  void expectRepeated() {
+    if (!exact) return;
+    expect(
+      worst.values.every((difference) => difference == 0),
+      isTrue,
+      reason:
+          '$name was made on this machine or CPU, so every value must be '
+          'equal. Largest differences: $worst; first: $firstDifference',
+    );
+  }
 
   Map<String, dynamic> scenario(String name) => (json['cases'] as List)
       .cast<Map<String, dynamic>>()
       .firstWhere((scenario) => scenario['name'] == name);
 }
 
-/// What a CPU other than the reference's may differ by. These catch a wrong
-/// object, box or mask; they are not measured, since only one CPU has run
-/// the task.
+/// What a CPU other than the reference's may differ by, where no reference
+/// was made on this machine (CI makes one on each runner, so it never uses
+/// these). They catch a wrong object, box or mask; they are not measured
+/// tolerances, since only one CPU has run the task.
 const _sanity = (box: 0.02, iouPrediction: 0.05, maskIou: 0.95);
 
 /// Compares one frame's [actual] result with the reference's [expected].
@@ -254,16 +306,17 @@ void compareResult(
       'right': object.boundingBox.right,
       'bottom': object.boundingBox.bottom,
     };
-    reference.record('score', (object.score - score).abs());
-    reference.record('iou_prediction', (object.iouPrediction - iou).abs());
+    reference.record('score', (object.score - score).abs(), at);
+    reference.record('iou_prediction', (object.iouPrediction - iou).abs(), at);
     for (final MapEntry(key: edge, :value) in edges.entries) {
-      reference.record('box', (value - (box[edge] as num).toDouble()).abs());
+      reference.record(
+        'box',
+        (value - (box[edge] as num).toDouble()).abs(),
+        '$at $edge',
+      );
     }
-    if (reference.exact) {
-      expect(object.score, score, reason: at);
-      expect(object.iouPrediction, iou, reason: at);
-      expect(edges, box, reason: at);
-    } else {
+    // An exact reference is checked once the test ends (expectRepeated).
+    if (!reference.exact) {
       // Tracked or lost alike: a score is a logit, negative when lost.
       expect(object.score > 0, score > 0, reason: at);
       expect(
@@ -300,10 +353,8 @@ void compareResult(
       if (values[p] != 0 && reference255[p] != 0) both++;
       if (values[p] != 0 || reference255[p] != 0) either++;
     }
-    reference.record('mask pixels', differing.toDouble());
-    if (reference.exact) {
-      expect(differing, 0, reason: '$at: mask pixels that differ');
-    } else {
+    reference.record('mask pixels', differing.toDouble(), at);
+    if (!reference.exact) {
       expect(
         either == 0 ? 1.0 : both / either,
         greaterThanOrEqualTo(_sanity.maskIou),
@@ -328,10 +379,8 @@ void compareResult(
       differing++;
     }
   }
-  reference.record('category mask pixels', differing.toDouble());
-  if (reference.exact) {
-    expect(differing, 0, reason: '$where: category mask pixels that differ');
-  } else {
+  reference.record('category mask pixels', differing.toDouble(), where);
+  if (!reference.exact) {
     // As a share of the image; an object's edge may move by a pixel.
     expect(
       differing / (rgba.length ~/ 4),
@@ -360,6 +409,9 @@ void _expectMaskFillsBox(TrackedObject object, String where) {
   }
   final box = object.boundingBox;
   if (right == 0) {
+    // An empty mask is a lost object's: a negative score and, as Google's
+    // header says, an all-zero box (the scenario's frame without shapes).
+    expect(object.score, isNegative, reason: where);
     expect(
       box,
       const RectF(left: 0, top: 0, right: 0, bottom: 0),
@@ -367,6 +419,7 @@ void _expectMaskFillsBox(TrackedObject object, String where) {
     );
     return;
   }
+  expect(object.score, isPositive, reason: where);
   expect(left, closeTo(box.left * width, 1), reason: '$where: mask left');
   expect(top, closeTo(box.top * height, 1), reason: '$where: mask top');
   expect(right, closeTo(box.right * width, 1), reason: '$where: mask right');
@@ -441,12 +494,30 @@ Future<void> runScenario(
 void main() {
   final references = <Reference>[];
 
+  // The references the running test loaded.
+  final loaded = <Reference>[];
+  tearDown(() {
+    final checked = [...loaded];
+    loaded.clear();
+    for (final reference in checked) {
+      reference.expectRepeated();
+    }
+  });
+
   Reference load(String file, String name) {
+    if (!_referenceFile(file).existsSync()) {
+      fail(
+        'No $file under ${_sameHostDirectory ?? fixtures}: '
+        'tool/test_mask_tracker.py makes it.',
+      );
+    }
     final reference = Reference(
       name,
       jsonDecode(_referenceFile(file).readAsStringSync())
           as Map<String, dynamic>,
+      sameHost: _sameHostFile(file) != null,
     );
+    loaded.add(reference);
     references.add(reference);
     // The reference was made with the pinned model on the clip made here.
     expect(reference.json['model_sha256'], VisionModels.maskTracker.sha256);
@@ -457,7 +528,7 @@ void main() {
     final clip = reference.json['frames'] as Map<String, dynamic>;
     expect([clip['width'], clip['height']], [_width, _height]);
     expect([
-      for (var i = 0; i < 6; i++) sha256.convert(clipFrame(i)).toString(),
+      for (var i = 0; i < _frames; i++) sha256.convert(clipFrame(i)).toString(),
     ], clip['sha256']);
     return reference;
   }
@@ -469,7 +540,8 @@ void main() {
         'Mask Tracker against ${reference.name} '
         '(${reference.json['runtime']}, made on '
         '${(reference.json['host'] as Map)['cpu']}; '
-        '${reference.exact ? 'held to equality' : 'another CPU: sanity bounds'}'
+        '${reference.exact ? 'held to equality' : 'another CPU and no reference made here: held only to '
+                  'sanity bounds, which are not measured tolerances'}'
         '): largest differences ${reference.worst}',
       );
     }
@@ -498,12 +570,11 @@ void main() {
     "every call and every mask type match Google's Python API",
     skip:
         _missingModel ??
-        (_referenceFile('official_reference.json').existsSync()
+        (_required || _referenceFile('official_reference.json').existsSync()
             ? null
-            : "No reference from Google's Python API yet: "
-                  'tool/generate_mask_tracker_reference.py writes '
-                  '${_referenceFile('official_reference.json').path} with the '
-                  'pinned mediapipe 1.5.0 wheel.'),
+            : "No reference from Google's Python API here: "
+                  'tool/test_mask_tracker.py makes one with the pinned '
+                  'mediapipe 1.5.0 wheel and runs this test against it.'),
     () => every(load('official_reference.json', "Google's Python API")),
   );
 

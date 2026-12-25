@@ -1,5 +1,6 @@
 import 'package:mediapipe_core/mediapipe_core.dart';
 import 'package:mediapipe_core/platform_interface.dart';
+import 'package:meta/meta.dart';
 
 import '../capabilities.dart';
 import '../runner/checks.dart';
@@ -14,8 +15,10 @@ import '../vision_task_backend.dart';
 /// strokes, then follow each one's mask from frame to frame.
 ///
 /// Google's vision library serves it on a worker isolate. The capability
-/// query, [queryMaskTrackerCapabilities], says where: this package does not
-/// offer it in browsers or on Windows yet, and offers the CPU delegate only.
+/// query, [queryMaskTrackerCapabilities], says where: on the CPU on Linux and
+/// macOS. This package has not tested it on Android, iOS, Windows or any
+/// GPU, and does not load Google's browser runtime for it, so it does not
+/// offer it there yet.
 ///
 /// ```dart
 /// final tracker = await MaskTracker.create(
@@ -104,7 +107,9 @@ final class MaskTracker implements VisionTask {
   }
 
   /// Stops tracking every object and forgets the clip, so the next frame may
-  /// have any timestamp, 0 included.
+  /// have any timestamp, 0 included. The package forgets the last timestamp
+  /// when this is called, to keep calls in order; should Google's reset then
+  /// fail, Google still refuses a timestamp that does not increase.
   Future<void> reset() async {
     _checks.open();
     _checks.restartTimestamps();
@@ -129,6 +134,12 @@ final class MaskTracker implements VisionTask {
     _checks.video(0, timestampMilliseconds);
     return _backend.trackForVideo(image, timestampMilliseconds);
   }
+
+  /// For tests: a tracker on [backend], without the capability query that
+  /// [create] asks first.
+  @visibleForTesting
+  static MaskTracker onBackend(MaskTrackerBackend backend, Delegate delegate) =>
+      MaskTracker._(backend, delegate);
 
   void _open(int id) {
     _checks.open();

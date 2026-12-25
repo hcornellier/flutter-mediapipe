@@ -1,15 +1,13 @@
 # Mask Tracker
 
-`MaskTracker` wraps Google's Mask Tracker task, new in MediaPipe 1.5.0:
+`MaskTracker` wraps Google's Mask Tracker task, which MediaPipe 1.5.0 adds:
 choose objects in a video with points, a box or strokes, then get each
 object's mask, box and score for every frame. Google's models for it are
 EdgeTAM bundles; the package pins `edgetam_S512_m2_fp16.task`
-(`VisionModels.maskTracker`, 36.7 MB). Its model card licenses it under
-Apache-2.0, and its `NOTICE` names what it derives from: Meta's EdgeTAM
-checkpoint, which builds on SAM 2 and RepViT, all three under Apache-2.0. An
-app that ships the model should keep that attribution.
+(`VisionModels.maskTracker`).
 
-This page says what the package offers, what was run and what was not. The
+This page says what the package offers and what backs each statement: a test,
+a recorded answer of Google's library, or a line of Google's sources. The
 capability query, `queryMaskTrackerCapabilities()`, is the source of truth for
 where the task is offered.
 
@@ -17,7 +15,7 @@ where the task is offered.
 
 | | |
 | --- | --- |
-| Targets | The CPU on Linux x64 and arm64, macOS arm64 (14+), iOS (15+) and 64-bit Android. Refused in browsers and on Windows. |
+| Targets | The CPU on Linux x64 and arm64 and on macOS arm64 (14+). Refused on Android, iOS and Windows and in browsers. |
 | Delegate | CPU only. |
 | Mode | Video: `trackForVideo` with increasing millisecond timestamps. No live stream mode yet. |
 | Selections | `addObject` and `updateObject` (points and a box), `addObjectFromStrokes` and `updateObjectFromStrokes`, `removeObject`, `reset`, `supportsStrokes`. |
@@ -41,88 +39,122 @@ await tracker.dispose();
 
 Calls run one at a time, in call order, on the task's worker isolate. An
 object added, updated or removed takes effect with the next frame tracked
-after the call.
+after the call (Google's header, `mask_tracker.h`, on each function;
+`test/mask_tracker_test.dart` queues calls without waiting for answers).
 
-## What was run, and how
+## Defaults
 
-Everything in this section was run on one machine: Linux x64, an AMD EPYC
-7B12 without a GPU, on December 25, 2026, with Google's 1.5.0 vision library
-(`libmediapipe_tasks_vision.so`, the file the hook pins) and the pinned model.
+`MaskTrackerOptions`' defaults are Google's, and `tool/official_defaults`
+checks them against quoted sources. Google's sources at the v1.5.0 tag of
+github.com/google-ai-edge/mediapipe (commit `e8d09278`):
 
-- **The package repeats Google's C API exactly.**
-  `test/mask_tracker_test.dart` runs a scenario of five trackers on a
-  synthetic clip (every call the API has, every mask type, an odd frame size)
-  and compares every score, box and mask pixel with what Google's C functions
-  answered when called without this package
-  (`tool/generate_mask_tracker_c_api_reference.py`, through ctypes
-  structures written from Google's header). On that machine all of them were
-  equal, bit for bit, in every run, so the test allows no difference there.
-  This proves the bindings, the worker isolate and the copy of the results.
-  It is not a comparison with Google's Python API: both sides call the same
-  library.
-- **Google's own Python API has not been compared yet.**
-  `tool/generate_mask_tracker_reference.py` is written for Google's 1.5.0
-  wheel but has not been run, so `official_reference.json` does not exist and
-  the test that reads it is skipped. See
-  [the fixture notes](../test/fixtures/mask_tracker/README.md).
-- **Google's behavior the package relies on**, each seen through the C API
-  and, where a test is named, through the package:
-  - An object's mask is an 8-bit RGBA image the size of the frame, opaque,
-    with the same value (0 or 255) in red, green and blue. Its extent agrees
-    with the object's box within 0.37 pixels.
-  - The category mask's background is opaque black; `maskColors` come out as
-    8-bit values rounded down (0.5 is 127), and without colors the palette
-    starts with white, then red.
-  - A lost object has a negative score, an all-zero box and an empty mask.
-  - Google refuses a selection without a point or a box, with more than
-    eight points (a box counting as two) and with a box that is not left to
-    right and top to bottom; the package refuses these first, with an
-    `ArgumentError`. Google accepts points outside the frame and a selection
-    of negative points only.
-  - Adding an id twice fails with status 6, and updating or removing an
-    unknown id with status 5; the tracker stays usable
-    (`test/mask_tracker_test.dart`).
-  - At most 15 objects are tracked; the sixteenth fails with status 8.
-  - A timestamp that does not increase is refused, and `reset()` lets the
-    next clip start at 0.
-  - EdgeTAM has no stroke inputs (`supportsStrokes()` is false): Google
-    samples points along the positive strokes, and refuses strokes without a
-    positive one.
-  - `MpImageDataUint8` returns an image's rows without their padding, even
-    when `MpImageGetWidthStep` reports padded rows (a 5-pixel-wide RGBA
-    image has a 32-byte step). The result copy reads four bytes a pixel.
-  - With this model and this clip, turning `enableRoiTracking` off changed
-    no value, so the references do not show that the option has an effect;
-    `test/mask_tracker_api_test.dart` checks that it reaches Google's
-    options.
-- A 256 x 192 frame with two objects took about 0.25 s there, and one with
-  fifteen objects 1.5 s. These are observations, not benchmarks.
+| Option | Default | Python, `mediapipe/tasks/python/vision/mask_tracker.py` | JavaScript, `mediapipe/tasks/web/vision/mask_tracker/mask_tracker.ts` |
+| --- | --- | --- | --- |
+| Running mode | VIDEO | line 485: `running_mode: _RunningMode = _RunningMode.VIDEO` | video only |
+| Mask type | a mask per object | line 486: `mask_type: MaskTrackerMaskType = MaskTrackerMaskType.OBJECT_MASKS` | line 299: `options.maskType ?? 'OBJECT_MASKS'` |
+| Mask colors | none: Google's palette | line 487: `mask_colors: Sequence[tuple[float, float, float, float]] = ()` | line 300: `options.maskColors ?? []` |
+| Region-of-interest tracking | on | line 488: `enable_roi_tracking: bool = True` | line 381: `options.enableRoiTracking === false ? 0 : 1` |
 
-## What was not run
+The C header (`mask_tracker.h`, the comment above `MpMaskTrackerOptions`) has
+no defaults: it says a zeroed struct has an invalid running mode, no masks and
+no region-of-interest tracking, "both different from the C++ defaults", so the
+package writes all three. Google's C and C++ implementations of the task are
+not published (their paths return 404 at the tag). The palette's order (white,
+red, green, blue, yellow, cyan, magenta) is in the header, at
+`MP_MASK_TRACKER_MASK_TYPE_CATEGORY_MASK`.
 
-- **Android, iOS, macOS and Linux arm64.** The capability query offers the
-  CPU there so that CI can run the task; nothing has. On a CPU other than
-  the reference's, the test holds the results to coarse sanity bounds (boxes
-  within 0.02, mask intersection over union of 0.95) and prints the
-  differences. Those bounds are not measured tolerances: set them from CI's
-  numbers.
-- **Windows.** Not run, so the package refuses the task there, and the hook
-  refuses `mask_tracker` in a Windows build's `tasks` list.
-- **Any GPU.** No GPU has run the task, so the package offers the CPU only.
-  Google's header also has an NPU delegate and a `cache_dir` for compiled
-  models, which the package does not expose.
-- **32-bit Android.** Not offered.
+The delegate is not in that table. Google's Python defaults to the CPU
+(`mediapipe/tasks/python/core/base_options.py`, lines 127 and 128) and its
+JavaScript Mask Tracker to the GPU (`mask_tracker.ts`, line 179). The
+package's default is the CPU, as for every task, and the only delegate it
+offers here.
 
-## What is left out, and why
+## What is tested
 
-- **Browsers.** Google's `@mediapipe/tasks-vision` 1.5.0 has a `MaskTracker`
-  class, but with WebAssembly files of its own
-  (`FilesetResolver.forMaskTracker`, `wasm/mask_tracker_wasm_*`), beside the
-  ones its other vision tasks share. This package's browser plugin pins and
-  loads only the shared ones (`assets/runtime.json`, core's
-  `assets/verified_runtime.js`), so `MaskTracker.create` throws
-  `RuntimeUnavailableException` in a browser, with that reason. This is the
-  package's gap, not Google's.
+`tool/test_mask_tracker.py` is the test CI runs on each Linux x64, Linux arm64
+and macOS arm64 runner. On the runner it makes two references of one scenario
+(`tool/mask_tracker_scenario.py`: six trackers on a synthetic clip, every call
+the API has, every mask type, an odd frame size, a frame on which the object
+is lost) and runs `test/mask_tracker_test.dart` against both, requiring every
+score, box and mask pixel to be equal:
+
+- **Google's Python API**, from the pinned 1.5.0 wheel
+  (`tool/generate_mask_tracker_reference.py`). Google's Python API is itself a
+  ctypes wrapper over Google's C library (`mask_tracker.py`, lines 47 to 143),
+  so this shows that the package gives what Google's Python gives for the
+  same calls, with Google's defaults. It is not an independent implementation
+  of the tracker.
+- **Google's C API**, called through ctypes structures written from Google's
+  header, without the package
+  (`tool/generate_mask_tracker_c_api_reference.py`). This shows that the
+  bindings, the worker isolate and the result copy add or lose nothing.
+
+**That test has not run yet.** The workflow steps exist (`desktop.yaml`,
+`main.yaml`), but no run has happened, and the Python generator has never met
+Google's wheel. Whether Google's Python and the package agree exactly on one
+machine is therefore not measured; if they do not, the test fails and prints
+the differences, and the tolerance should be set from those numbers. Until a
+run is green, the coverage matrix keeps the Linux and macOS cells pending.
+
+What has run, on one machine (Linux x64, an AMD EPYC 7B12 without a GPU, on
+December 25, 2026, with the library the hook pins and the pinned model):
+
+- The package repeats the C API reference bit for bit: the largest difference
+  in any score, predicted IoU, box or mask pixel was 0, for all six trackers
+  and for padded RGB, RGBA and BGRA frames and a model passed as bytes.
+- `test/fixtures/mask_tracker/c_api_reference.json` is that reference. Its
+  `probes` record what Google's C API answered to calls the package never
+  lets through, and the tests hold the package's own checks to them (next
+  section).
+
+## Google's behavior the package relies on
+
+Each line names what backs it. "Probe" is a recorded answer in the fixture's
+`probes`, made by calling Google's C API directly (MediaPipe 1.5.0, Linux
+x64); "scenario" is a step of the reference scenario, which the model test
+repeats through the package.
+
+| Behavior | Backed by |
+| --- | --- |
+| A selection needs a point or a box, and takes at most 8 points, a box counting as 2 | Header (`MpMaskTrackerObjectSelection`); probes "no point and no box", "nine points", "seven points and a box" (refused, status 3), "eight points", "six points and a box" (accepted) |
+| A box needs left < right and top < bottom; a box without width or height is refused | Python's doc (`mask_tracker.py`, `ObjectSelection`: "Requires `left < right` and `top < bottom`"); four probes, each refused with status 3 |
+| Points and boxes may reach outside the frame, and a selection may have negative points only | Probes "a point outside the frame", "a box reaching outside the frame", "negative points only" (accepted) |
+| The package refuses exactly the selections Google refuses | `test/mask_tracker_api_test.dart`, "the package's checks against Google's recorded answers" |
+| A timestamp must increase; `reset()` lets the next clip start at 0 | Header (`MpMaskTrackerReset`); probes "the same timestamp again", "an earlier timestamp" (status 3), "timestamp 0 after a reset"; the scenario's reset step |
+| An id already tracked is refused (status 6); updating or removing an unknown id is refused (status 5) | Probes; `test/mask_tracker_test.dart`, "Google's refusals arrive as TaskExceptions" |
+| One tracker takes 15 objects with this model (status 8 for the next) | Probe "one object more than the tracker takes"; the same model test |
+| EdgeTAM has no stroke inputs; strokes need a positive stroke with a point | Header (`MpMaskTrackerStrokeSelection`); scenario `supportsStrokes`; probes "negative strokes only", "strokes without a point" |
+| An object mask is 8-bit RGBA of the frame's size, opaque, 0 or 255 alike in red, green and blue | Header (`MP_MASK_TRACKER_MASK_TYPE_OBJECT_MASKS`); both generators assert it for every mask |
+| A mask covers what the object's box says, within a pixel (0.37 at most in the reference) | The scenario's `check`; the model test, for every mask |
+| A lost object has a negative score and an all-zero box; its mask is empty | Header (`MpMaskTrackerTrackedObject`) for the score and box; the scenario's step on the frame without shapes for all three |
+| The category mask's background is opaque black; colors come out as 8-bit values rounded down; without colors the palette starts white, red | Header for the background and palette; scenarios `category_mask_colors` and `category_mask_palette` |
+| With fewer colors than objects the colors repeat | Python's doc (`mask_tracker.py`, `mask_colors`: "Colors repeat if fewer than the number of tracked objects"); scenario `category_mask_one_color` |
+| `MpImageDataUint8` returns rows without their padding, whatever `MpImageGetWidthStep` says | `image.h`; probe "a 5 x 3 RGBA image" (a step of 32 bytes for 20 bytes of pixels, data packed); `test/mask_tracker_api_test.dart` asserts the padding on its test images; scenario `odd_frame_size`, whose mask rows are padded (probe: a step of 1008 bytes for 251 pixels) |
+
+Not shown by any test: with this model and clip, turning `enableRoiTracking`
+off changed no value, so the references do not show that the option has an
+effect. `test/mask_tracker_api_test.dart` checks only that it reaches Google's
+options.
+
+## Not tested, so not offered
+
+None of these is a limit of Google's that the package has found.
+
+- **Android, iOS and Windows.** The package has not tested the task there, so
+  the capability query refuses it and the hook refuses `mask_tracker` in
+  those builds' `tasks` list.
+- **Any GPU.** Not tested, so the package offers the CPU only. Google's header
+  also has an NPU delegate and a `cache_dir` for compiled models, which the
+  package does not expose.
+- **Browsers.** Google's JavaScript task "has its own Wasm binary"
+  (`mask_tracker.ts` at v1.5.0, the class comment), beside the one its other
+  vision tasks share. This package's browser plugin pins and loads only the
+  shared one (`assets/runtime.json`, core's `assets/verified_runtime.js`), so
+  `MaskTracker.create` throws `RuntimeUnavailableException` in a browser, with
+  that reason.
+
+## Left out of the API, and why
+
 - **Live stream mode.** The other tasks run live streams on Google's VIDEO
   calls behind the package's flow limiter. Mask Tracker's `reset()` would
   have to discard the limiter's queued frame and the frame in flight, which
@@ -130,22 +162,39 @@ Everything in this section was run on one machine: Linux x64, an AMD EPYC
 - **Mask prompts, the tracking region, packed masks and raw logits**
   (`MpMaskTrackerAddObjectFromMask`, `roi` and `prev_roi`,
   `MP_MASK_TRACKER_MASK_TYPE_PACKED_BINARY_MASKS` and `_RAW_LOGITS`).
-  Google's C API has them; its JavaScript API, as its 1.5.0 type
-  declarations describe it, does not. They are left out so that a browser
-  backend can later serve the same API.
+  Google's C and Python APIs have them; its JavaScript API does not
+  (`mask_tracker.ts` at v1.5.0, the class comment). They are left out so that
+  a browser backend can later serve the same API.
 - **Rotation.** Google's call takes no image processing options, so
   `trackForVideo` has no `rotationDegrees`: pass frames upright.
 
-## Regenerating the references
+`RectF` is Google's name for a normalized rectangle in its C, Python and
+JavaScript Mask Tracker APIs, so the package uses it for a selection's box and
+a tracked object's box, rather than core's `BoundingBox`, which is in pixels.
+
+## The model
+
+`edgetam_S512_m2_fp16.task` at commit `c9daf43` of
+`huggingface.co/litert-community/MediaPipe-MaskTracker-EdgeTAM`: 36,718,439
+bytes, SHA-256 `7db57811...`, both from a download on December 25, 2026
+(`lib/models.dart` has the digest in full). Read at that commit on the same
+day: the model card's metadata says `license: apache-2.0`, `LICENSE` is the
+Apache License 2.0, and `NOTICE` says the weights derive from Meta's EdgeTAM
+checkpoint, which builds on SAM 2 and RepViT, all three under Apache-2.0. An
+app that ships the model should keep that attribution.
+
+## Running the test
+
+```sh
+python3 -B tool/test_mask_tracker.py
+```
+
+It installs Google's pinned wheel into `build/ci-tmp/`, as the repository's
+other reference jobs do. Without the wheel, the C API half runs alone:
 
 ```sh
 dart tool/download_models.dart mask_tracker
 dart test test/mask_tracker_api_test.dart   # also fetches Google's library
-python3 -B tool/generate_mask_tracker_c_api_reference.py
-python3 -B tool/generate_mask_tracker_reference.py   # needs Google's 1.5.0 wheel
-dart test test/mask_tracker_test.dart
+python3 -B tool/generate_mask_tracker_c_api_reference.py --output /tmp/reference/c_api_reference.json
+MEDIAPIPE_MASK_TRACKER_REFERENCE_DIR=/tmp/reference dart test test/mask_tracker_test.dart
 ```
-
-`MEDIAPIPE_MASK_TRACKER_REFERENCE_DIR` points the test at references made on
-the machine that runs it (both generators take `--output`), which it then
-holds to equality.

@@ -10,16 +10,23 @@ test/mask_tracker_test.dart compares the package with; that test is skipped
 while the file is absent.
 
 Run it in a Python environment that holds the pinned wheel, after
-`dart tool/download_models.dart mask_tracker`:
+`dart tool/download_models.dart mask_tracker`; tool/test_mask_tracker.py does
+both and then runs the test, as CI does on each runner:
 
     python3 -B tool/generate_mask_tracker_reference.py
 
 --python-package-root may point at an extracted, checksum-verified copy of the
 wheel instead. The tool refuses another native library or model than the
 pinned ones. Ordinary Dart tests need neither Python nor network access.
+
+It follows Google's API as its source at the v1.5.0 tag reads
+(mediapipe/tasks/python/vision/mask_tracker.py). When a call fails all the
+same, it prints what the object in hand offers, so one run says what to fix.
 """
 import argparse
+import dataclasses
 import hashlib
+import importlib
 import os
 from pathlib import Path
 import platform
@@ -54,6 +61,21 @@ def cpu_model():
     return platform.processor() or platform.machine()
 
 
+def describe(name, value):
+    """Prints what `value` is and offers, for the log of a failed run. Never
+    raises: the failure being reported must stay the one that is raised."""
+    try:
+        print(f'--- {name}: {type(value).__module__}.{type(value).__qualname__}', flush=True)
+        if dataclasses.is_dataclass(value):
+            fields = [f'{field.name}: {field.type}' for field in dataclasses.fields(value)]
+            print(f'    dataclass fields: {fields}', flush=True)
+        print(f'    public names: {[item for item in dir(value) if not item.startswith("_")]}',
+              flush=True)
+        print(f'    repr: {repr(value)[:600]}', flush=True)
+    except Exception as error:  # pylint: disable=broad-except
+        print(f'    could not describe {name}: {error!r}', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--python-package-root', type=Path)
@@ -65,9 +87,14 @@ def main():
     os.environ.setdefault('MPLCONFIGDIR', str(PACKAGE / 'build/matplotlib'))
     import mediapipe as mp
     import numpy as np
-    from mediapipe.tasks.python.components.containers import keypoint as keypoint_module
-    from mediapipe.tasks.python.components.containers import rect as rect_module
-    from mediapipe.tasks.python.vision import mask_tracker as api
+    # By full name: Google's vision package deletes its `mask_tracker`
+    # attribute after re-exporting the classes (vision/__init__.py).
+    api = importlib.import_module('mediapipe.tasks.python.vision.mask_tracker')
+    keypoint_module = importlib.import_module(
+        'mediapipe.tasks.python.components.containers.keypoint')
+    rect_module = importlib.import_module('mediapipe.tasks.python.components.containers.rect')
+    print(f'mediapipe {mp.__version__} from {Path(mp.__file__).parent}', flush=True)
+    print(f'mask_tracker offers: {[n for n in dir(api) if not n.startswith("_")]}', flush=True)
 
     runtime = host_runtime(WHEELS)
     assert mp.__version__ == runtime['version'], mp.__version__
@@ -104,14 +131,28 @@ def main():
             negative_strokes=[api.Stroke(points=points(s)) for s in step['negative_strokes']])
 
     def rgba(image):
-        pixels = np.ascontiguousarray(image.numpy_view())
-        assert pixels.dtype == np.uint8 and pixels.ndim == 3 and pixels.shape[2] == 4, (
-            pixels.dtype, pixels.shape)
+        try:
+            pixels = np.ascontiguousarray(image.numpy_view())
+            assert pixels.dtype == np.uint8 and pixels.ndim == 3 and pixels.shape[2] == 4, (
+                pixels.dtype, pixels.shape)
+        except Exception:
+            describe('a result mask', image)
+            raise
         return pixels
 
     def track(tracker, case, frames, step):
-        width, height = case['frame_size']
         result = tracker.track_for_video(frames[step['frame']], step['timestamp'])
+        try:
+            return summary(case, result)
+        except Exception:
+            describe('the result of track_for_video', result)
+            for tracked in getattr(result, 'objects', [])[:1]:
+                describe('its first object', tracked)
+                describe("that object's bounding_box", getattr(tracked, 'bounding_box', None))
+            raise
+
+    def summary(case, result):
+        width, height = case['frame_size']
         per_object = case['mask_type'] == 'objectMasks'
         if per_object:
             assert len(result.masks) == len(result.objects)
@@ -150,45 +191,64 @@ def main():
     def run_case(case):
         # Google's Python defaults to VIDEO mode, the only one the package
         # uses.
-        options = api.MaskTrackerOptions(
-            base_options=mp.tasks.BaseOptions(
-                model_asset_path=str(model), delegate=mp.tasks.BaseOptions.Delegate.CPU),
-            mask_type=mask_types[case['mask_type']],
-            mask_colors=[tuple(color) for color in case['mask_colors']],
-            enable_roi_tracking=case['enable_roi_tracking'])
-        tracker = api.MaskTracker.create_from_options(options)
+        try:
+            options = api.MaskTrackerOptions(
+                base_options=mp.tasks.BaseOptions(
+                    model_asset_path=str(model), delegate=mp.tasks.BaseOptions.Delegate.CPU),
+                mask_type=mask_types[case['mask_type']],
+                mask_colors=[tuple(color) for color in case['mask_colors']],
+                enable_roi_tracking=case['enable_roi_tracking'])
+            tracker = api.MaskTracker.create_from_options(options)
+        except Exception:
+            describe('MaskTrackerOptions', api.MaskTrackerOptions)
+            describe('MaskTracker', api.MaskTracker)
+            describe('mediapipe.tasks', getattr(mp, 'tasks', None))
+            raise
         frames = images(case)
         steps = []
         try:
             for step in case['steps']:
                 step = dict(step)
                 call = step['call']
-                if call == 'addObject':
-                    tracker.add_object(step['id'], object_selection(step))
-                elif call == 'updateObject':
-                    tracker.update_object(step['id'], object_selection(step))
-                elif call == 'addObjectFromStrokes':
-                    tracker.add_object_from_strokes(step['id'], stroke_selection(step))
-                elif call == 'updateObjectFromStrokes':
-                    tracker.update_object_from_strokes(step['id'], stroke_selection(step))
-                elif call == 'removeObject':
-                    tracker.remove_object(step['id'])
-                elif call == 'reset':
-                    tracker.reset()
-                elif call == 'supportsStrokes':
-                    step['supported'] = bool(tracker.supports_strokes())
-                elif call == 'track':
-                    step['result'] = track(tracker, case, frames, step)
-                else:
-                    raise ValueError(call)
+                try:
+                    run_step(tracker, case, frames, step)
+                except Exception:
+                    print(f'{case["name"]}: {call} failed; the step was {step}', flush=True)
+                    describe('the tracker', tracker)
+                    for name in ('ObjectSelection', 'StrokeSelection', 'Stroke'):
+                        describe(name, getattr(api, name, None))
+                    describe('NormalizedKeypoint',
+                             getattr(keypoint_module, 'NormalizedKeypoint', None))
+                    describe('RectF', getattr(rect_module, 'RectF', None))
+                    raise
                 steps.append(step)
                 print(case['name'], call, flush=True)
         finally:
             tracker.close()
         return {**case, 'steps': steps}
 
+    def run_step(tracker, case, frames, step):
+        call = step['call']
+        if call == 'addObject':
+            tracker.add_object(step['id'], object_selection(step))
+        elif call == 'updateObject':
+            tracker.update_object(step['id'], object_selection(step))
+        elif call == 'addObjectFromStrokes':
+            tracker.add_object_from_strokes(step['id'], stroke_selection(step))
+        elif call == 'updateObjectFromStrokes':
+            tracker.update_object_from_strokes(step['id'], stroke_selection(step))
+        elif call == 'removeObject':
+            tracker.remove_object(step['id'])
+        elif call == 'reset':
+            tracker.reset()
+        elif call == 'supportsStrokes':
+            step['supported'] = bool(tracker.supports_strokes())
+        elif call == 'track':
+            step['result'] = track(tracker, case, frames, step)
+        else:
+            raise ValueError(call)
+
     cases = [run_case(case) for case in scenario.CASES]
-    scenario.check(cases)
     report = {
         'source': "Google's Python API (mediapipe.tasks.python.vision.mask_tracker)",
         'runtime': 'mediapipe==' + runtime['version'],
@@ -203,6 +263,9 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(reference_json(report) + '\n')
     print(f'Wrote {args.output}')
+    # After the file is written, so a run whose answers fail the scenario's
+    # checks still leaves them to read.
+    scenario.check(cases)
 
 
 if __name__ == '__main__':

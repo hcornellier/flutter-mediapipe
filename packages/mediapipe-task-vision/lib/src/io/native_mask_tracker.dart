@@ -1,5 +1,4 @@
 import 'dart:ffi';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -90,8 +89,9 @@ final class TrackFrame extends MaskTrackerRequest {
 ///
 /// Every field Google gives a default is written: the C struct has none, and
 /// its zero values are not Google's defaults (no masks, no region-of-interest
-/// tracking, an invalid running mode). The task runs Google's VIDEO mode, so
-/// the LIVE_STREAM callback stays null, and no cache directory is set.
+/// tracking, an invalid running mode: mask_tracker.h, the comment above
+/// `MpMaskTrackerOptions`). The task runs Google's VIDEO mode, so the
+/// LIVE_STREAM callback stays null, and no cache directory is set.
 void fillMaskTrackerOptions(
   Arena arena,
   mp.MpMaskTrackerOptions native,
@@ -103,20 +103,23 @@ void fillMaskTrackerOptions(
     options,
     threads: CpuThreadProfile.runtime,
   );
-  final colors = arena<mp.MpMaskTrackerMaskColor>(options.maskColors.length);
-  for (var i = 0; i < options.maskColors.length; i++) {
-    colors[i]
-      ..r = options.maskColors[i].red
-      ..g = options.maskColors[i].green
-      ..b = options.maskColors[i].blue
-      ..a = options.maskColors[i].alpha;
+  var colors = nullptr.cast<mp.MpMaskTrackerMaskColor>();
+  if (options.maskColors.isNotEmpty) {
+    colors = arena<mp.MpMaskTrackerMaskColor>(options.maskColors.length);
+    for (var i = 0; i < options.maskColors.length; i++) {
+      colors[i]
+        ..r = options.maskColors[i].red
+        ..g = options.maskColors[i].green
+        ..b = options.maskColors[i].blue
+        ..a = options.maskColors[i].alpha;
+    }
   }
   native
     ..running_mode = mp.MpRunningMode.MP_RUNNING_MODE_VIDEO
     ..mask_type = mp.MpMaskTrackerMaskType.fromValue(
       options.maskType.nativeValue,
     )
-    ..mask_colors = options.maskColors.isEmpty ? nullptr : colors
+    ..mask_colors = colors
     ..mask_colors_count = options.maskColors.length
     ..enable_roi_tracking = options.enableRoiTracking
     ..cache_dir = nullptr
@@ -200,11 +203,13 @@ RectF _rect(mp.MpRectF rect) => RectF(
   bottom: rect.bottom,
 );
 
-/// The 8-bit RGBA pixels of one of Google's result masks, with its size.
+/// One of Google's 8-bit RGBA result masks: its size and its pixels, still
+/// Google's memory, valid until the result is closed.
 ///
 /// Google's accessor hands out the rows without their padding: where the
 /// image's rows are padded (`MpImageGetWidthStep` is more than four bytes a
-/// pixel) it copies them into a contiguous buffer first, as image.h says.
+/// pixel) it copies them into a contiguous buffer first, as image.h says and
+/// test/mask_tracker_api_test.dart shows on a padded image.
 (int width, int height, Uint8List rgba) _maskPixels(
   Arena arena,
   mp.MpImagePtr image,
@@ -224,11 +229,7 @@ RectF _rect(mp.MpRectF rect) => RectF(
   if (data.value == nullptr) {
     throw const TaskException('Native mask data is missing.');
   }
-  return (
-    width,
-    height,
-    Uint8List.fromList(data.value.asTypedList(width * height * 4)),
-  );
+  return (width, height, data.value.asTypedList(width * height * 4));
 }
 
 /// Owns everything in one of Google's results before it is closed: each
@@ -255,7 +256,7 @@ MaskTrackerResult copyMaskTrackerResult(
     for (var i = 0; i < values.length; i++) {
       values[i] = rgba[i * 4];
     }
-    return ObjectMask(width: width, height: height, values: values);
+    return ObjectMask.owning(width: width, height: height, values: values);
   }
 
   ColorMask? categoryMask;
@@ -286,20 +287,10 @@ MaskTrackerResult copyMaskTrackerResult(
 /// requests.
 final class NativeMaskTracker
     extends WorkerTask<MaskTrackerRequest, Object?, Never> {
-  /// Creates Google's task on the CPU and acquires its native handle.
+  /// Creates Google's task and acquires its native handle.
+  /// `MaskTracker.create` has asked the capability query, which admits only
+  /// the CPU on the targets the package has tested.
   NativeMaskTracker(MaskTrackerOptions options) : _maskType = options.maskType {
-    if (Platform.isWindows) {
-      throw UnsupportedError(
-        'This package has not run Mask Tracker on Windows yet, so it does '
-        'not offer it there.',
-      );
-    }
-    if (options.delegate != Delegate.cpu) {
-      throw UnsupportedError(
-        'This package has not run Mask Tracker on a GPU yet, so it offers '
-        'the CPU delegate only.',
-      );
-    }
     using((arena) {
       final native = arena<mp.MpMaskTrackerOptions>();
       fillMaskTrackerOptions(arena, native.ref, options);

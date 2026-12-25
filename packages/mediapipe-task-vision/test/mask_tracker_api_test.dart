@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -275,19 +277,10 @@ void main() {
   test(
     'calls reach the backend in call order, after the checks every call gets',
     () async {
-      if (!await _offeredHere()) {
-        markTestSkipped('Mask Tracker is not offered on this host.');
-        return;
-      }
+      // On the backend directly, so that hosts where the capability query
+      // refuses the task check the calls too.
       final backend = _Backend();
-      MaskTrackerOptions? opened;
-      maskTrackerBackendFactory = (options) async {
-        opened = options;
-        return backend;
-      };
-      final options = MaskTrackerOptions(modelBytes: _model);
-      final tracker = await MaskTracker.create(options);
-      expect(opened, same(options));
+      final tracker = MaskTracker.onBackend(backend, Delegate.cpu);
       expect(tracker.delegate, Delegate.cpu);
       expect(tracker.runningMode, RunningMode.video);
 
@@ -323,8 +316,8 @@ void main() {
       ]);
       backend.calls.clear();
 
-      // A timestamp that does not increase fails before the backend, and so
-      // does one beyond what Google's runtime takes.
+      // A timestamp that does not increase, or a negative one, fails before
+      // the backend.
       for (final timestamp in [33, 5, -1]) {
         await expectLater(
           tracker.trackForVideo(_frame, timestampMilliseconds: timestamp),
@@ -395,6 +388,141 @@ void main() {
     },
   );
 
+  test(
+    'create opens the registered backend where the task is offered',
+    () async {
+      if (!await _offeredHere()) {
+        markTestSkipped('Mask Tracker is not offered on this host.');
+        return;
+      }
+      final backend = _Backend();
+      MaskTrackerOptions? opened;
+      maskTrackerBackendFactory = (options) async {
+        opened = options;
+        return backend;
+      };
+      final options = MaskTrackerOptions(modelBytes: _model);
+      final tracker = await MaskTracker.create(options);
+      expect(opened, same(options));
+      await tracker.reset();
+      await tracker.dispose();
+      expect(backend.calls, ['reset', 'dispose']);
+    },
+  );
+
+  // What Google's C API accepts and refuses, recorded without the package
+  // by tool/generate_mask_tracker_c_api_reference.py (its `probes`): the
+  // package's own checks refuse exactly the selections Google refuses.
+  group("the package's checks against Google's recorded answers", () {
+    final probes =
+        (jsonDecode(
+                  File(
+                    'test/fixtures/mask_tracker/c_api_reference.json',
+                  ).readAsStringSync(),
+                )
+                as Map<String, dynamic>)['probes']
+            as Map<String, dynamic>;
+    List<NormalizedKeypoint> points(dynamic values) => [
+      for (final dynamic point in values as List)
+        _point((point[0] as num).toDouble(), (point[1] as num).toDouble()),
+    ];
+
+    test('selections', () {
+      final selections = (probes['selections'] as List)
+          .cast<Map<String, dynamic>>();
+      // Both kinds are recorded, or the comparison would say nothing.
+      expect(
+        selections.where((probe) => probe['refused'] as bool),
+        hasLength(7),
+      );
+      expect(
+        selections.where((probe) => !(probe['refused'] as bool)),
+        hasLength(5),
+      );
+      for (final probe in selections) {
+        final box = probe['box'] as Map<String, dynamic>?;
+        ObjectSelection build() => ObjectSelection(
+          positivePoints: points(probe['positive']),
+          negativePoints: points(probe['negative']),
+          box: box == null
+              ? null
+              : RectF(
+                  left: (box['left'] as num).toDouble(),
+                  top: (box['top'] as num).toDouble(),
+                  right: (box['right'] as num).toDouble(),
+                  bottom: (box['bottom'] as num).toDouble(),
+                ),
+        );
+        expect(
+          build,
+          probe['refused'] as bool ? throwsArgumentError : returnsNormally,
+          reason: '${probe['name']}: Google answered ${probe['status']}',
+        );
+      }
+    });
+
+    test('strokes', () {
+      final answers = {
+        for (final probe
+            in (probes['strokes'] as List).cast<Map<String, dynamic>>())
+          probe['name'] as String: probe,
+      };
+      StrokeSelection build(Map<String, dynamic> probe) => StrokeSelection(
+        positiveStrokes: [
+          for (final dynamic stroke in probe['positive_strokes'])
+            MaskTrackerStroke(points(stroke)),
+        ],
+        negativeStrokes: [
+          for (final dynamic stroke in probe['negative_strokes'])
+            MaskTrackerStroke(points(stroke)),
+        ],
+      );
+      // Google refuses strokes without a point, and so does the package.
+      expect(answers['strokes without a point']!['refused'], isTrue);
+      expect(
+        () => build(answers['strokes without a point']!),
+        throwsArgumentError,
+      );
+      // Google's EdgeTAM model refuses negative strokes alone. That is the
+      // model's rule, not the API's, so the package passes them on.
+      expect(answers['negative strokes only']!['refused'], isTrue);
+      expect(() => build(answers['negative strokes only']!), returnsNormally);
+      expect(answers['a one-point positive stroke']!['refused'], isFalse);
+      expect(
+        () => build(answers['a one-point positive stroke']!),
+        returnsNormally,
+      );
+    });
+
+    test('timestamps', () async {
+      final answers = {
+        for (final probe
+            in (probes['timestamps'] as List).cast<Map<String, dynamic>>())
+          probe['name'] as String: probe['refused'] as bool,
+      };
+      final tracker = MaskTracker.onBackend(_Backend(), Delegate.cpu);
+      Future<bool> refused(int timestamp) async {
+        try {
+          await tracker.trackForVideo(_frame, timestampMilliseconds: timestamp);
+          return false;
+        } on ArgumentError {
+          return true;
+        }
+      }
+
+      expect(await refused(10), answers['a first frame at 10']);
+      expect(await refused(10), answers['the same timestamp again']);
+      expect(await refused(5), answers['an earlier timestamp']);
+      expect(
+        await refused(20),
+        answers['a later timestamp after the two refusals'],
+      );
+      await tracker.reset();
+      expect(await refused(0), answers['timestamp 0 after a reset']);
+      expect(answers.values.where((refused) => refused), hasLength(2));
+    });
+  });
+
   test('create refuses a delegate the capability query rules out', () async {
     var opened = false;
     maskTrackerBackendFactory = (_) async {
@@ -463,8 +591,8 @@ void main() {
 
   // Google's C struct has no defaults and its zero values are not Google's:
   // no masks, no region-of-interest tracking and an invalid running mode
-  // (mask_tracker.h, MediaPipe 1.5.0). The defaults are those of its C++,
-  // Python and JavaScript APIs.
+  // (mask_tracker.h, MediaPipe 1.5.0). The defaults are those of its Python
+  // and JavaScript APIs, which tool/official_defaults quotes and checks.
   test("the C options' defaults are Google's, not the struct's zeros", () {
     using((arena) {
       final native = arena<mp.MpMaskTrackerOptions>();
@@ -586,6 +714,13 @@ void main() {
         ),
       );
       arena.using(out.value, mp.MpImageFree);
+      // Google pads these rows (to 32 bytes for five RGBA pixels on Linux
+      // x64), and its accessor still returns them packed: without padding
+      // here the copies below would prove nothing about padded rows.
+      expect(
+        mp.MpImageGetWidthStep(out.value),
+        greaterThan(width * mp.MpImageGetChannels(out.value)),
+      );
       return out.value;
     }
 

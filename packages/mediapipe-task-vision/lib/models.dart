@@ -82,9 +82,8 @@ abstract final class VisionModels {
     sha256: '38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03',
   );
 
-  /// Mask Tracker: Google's EdgeTAM float16 bundle for 512 x 512 frames
-  /// with two memory frames (`edgetam_S512_m2_fp16.task`), the one its guide
-  /// recommends for the CPU and the GPU.
+  /// Mask Tracker: `edgetam_S512_m2_fp16.task`, one of Google's EdgeTAM
+  /// float16 bundles for the task.
   static const maskTracker = DownloadAsset(
     url:
         'https://huggingface.co/litert-community/'
