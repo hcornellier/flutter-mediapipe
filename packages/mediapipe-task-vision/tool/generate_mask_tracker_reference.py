@@ -242,7 +242,11 @@ def main():
         elif call == 'reset':
             tracker.reset()
         elif call == 'supportsStrokes':
-            step['supported'] = bool(tracker.supports_strokes())
+            # A property in the 1.5.0 wheel, not a method.
+            supported = tracker.supports_strokes
+            if not isinstance(supported, bool):
+                raise TypeError(f'supports_strokes is {type(supported).__name__}, not a bool')
+            step['supported'] = supported
         elif call == 'track':
             step['result'] = track(tracker, case, frames, step)
         else:
