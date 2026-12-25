@@ -31,8 +31,9 @@ of Safari and of every browser on iOS, it embeds every text as zeros with
 both EmbeddingGemma 2 models, so every option scores the same; in every browser
 it aborts while it creates the task with either GLiNER2.5-Decide model.
 `queryDecisionMakerCapabilities(model)` reports both, and Laya runs in every
-browser with a hardware WebGPU adapter. The browser runtime also ignores
-`normalizePrior` and `scoringMode`.
+browser with a hardware WebGPU adapter. Google's 1.5.0 JavaScript passes
+`normalizePrior` and `scoringMode` to its engine; this package has not
+tested their effect in browsers.
 
 ## Installation
 

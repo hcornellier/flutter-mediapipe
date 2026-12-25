@@ -9,6 +9,9 @@
   name (`AUTO`, `SINGLE_TOKEN`, `FULL_OPTION`). Google's 1.5.0 web runtime
   takes the name and throws "Unsupported scoringMode" on the number that
   1.4.0 took, which every choice question sent.
+- The questions' documentation no longer says Google's browser runtime
+  ignores `normalizePrior` and `scoringMode`: Google's 1.5.0 JavaScript
+  passes both to its engine. Their effect in browsers is not tested.
 
 ## 0.7.0
 
