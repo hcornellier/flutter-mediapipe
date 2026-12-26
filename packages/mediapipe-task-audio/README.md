@@ -263,7 +263,7 @@ so an app that ships it credits Kyutai), as Google's LiteRT community
 converted it. It speaks US English at 24 kHz in `alba` by default, with word
 timestamps, on the CPU only. The speech tests compare its voices, two voices'
 utterances, a faster rate and a streamed paragraph with Google's Python
-(`test/fixtures/official_pocket_tts_reference.json`, from the macOS 1.4.0 wheel
+(`test/fixtures/official_pocket_tts_reference.json`, from the macOS 1.5.0 wheel
 and regenerated on each desktop CI runner), within Phonon's tolerances.
 Browsers are not tested with it. It lists only its eight `en-US` voices
 (`alba`, `azelma`, `cosette`, `eponine`, `fantine`, `javert`, `jean`, `marius`)
@@ -562,7 +562,7 @@ Firebase Test Lab's phones run the stream on Google's mobile libraries against
 the same device's clips results.
 
 The speech tests compare both tasks with Google's own Python
-(`test/fixtures/official_speech_reference.json`, from the macOS 1.4.0 wheel;
+(`test/fixtures/official_speech_reference.json`, from the macOS 1.5.0 wheel;
 the package loads Google's 1.5.0 audio library): the transcript and segment timestamps of
 both speech clips, whole and in one-second blocks with and without interim
 results, and of three copies of a clip with a second of silence between them,
