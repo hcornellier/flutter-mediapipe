@@ -1,0 +1,238 @@
+# Throwaway, on this branch only: regenerates on ONE macOS runner the
+# checked-in macOS references made with the 1.4.0 wheel, with the pinned
+# release wheel (core's releaseReferenceWheels), puts them over the checked-in
+# files in the runner's tree, and runs the failing jobs' own test commands
+# against them. Not for merge.
+name: (throwaway) macOS references from the release wheel
+
+on:
+  push:
+    branches: [ci/080-refgen]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PY: build/ci-tmp/official-python-1.5.0/bin/python
+  TEXT_FIXTURES: packages/mediapipe-task-text/test/fixtures
+
+jobs:
+  refgen:
+    name: macOS references from the pinned release wheel
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+      - name: Record the runner
+        run: |
+          mkdir -p build/refgen/logs
+          {
+            sw_vers
+            uname -a
+            /usr/sbin/sysctl -n machdep.cpu.brand_string
+            /usr/sbin/sysctl hw.memsize hw.ncpu hw.model
+            echo "ImageOS=${ImageOS:-} ImageVersion=${ImageVersion:-} RUNNER_NAME=${RUNNER_NAME:-}"
+            python3 --version
+            flutter --version
+            git rev-parse HEAD
+          } 2>&1 | tee build/refgen/runner.txt
+      - name: Packages, models and the pinned release wheel
+        run: |
+          make get models 2>&1 | tee build/refgen/logs/01-get-models.log
+          (cd packages/mediapipe-task-retrieval && dart tool/download_models.dart) 2>&1 | tee build/refgen/logs/01-retrieval-models.log
+          python3 -B - <<'PY' 2>&1 | tee build/refgen/logs/01-venv.log
+          import subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, 'packages/mediapipe-core/tool')
+          from official_wheels import host_runtime, pinned_venv
+          runtime = host_runtime('releaseReferenceWheels')
+          assert runtime['version'] == '1.5.0', runtime
+          print('runtime', runtime, flush=True)
+          python = pinned_venv(Path('build/ci-tmp/official-python-1.5.0'), runtime)
+          subprocess.run([str(python), '-m', 'pip', 'freeze'], check=True)
+          PY
+
+      # 1. Retrieval.
+      - name: Retrieval reference, twice
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p build/refgen/retrieval build/refgen/retrieval-run2
+          fixture=packages/mediapipe-task-retrieval/test/fixtures/embedding_gemma_2_text_vision_reference.json
+          cp "$fixture" build/refgen/retrieval/checked-in.json
+          for out in build/refgen/retrieval build/refgen/retrieval-run2; do
+            "$PY" -I packages/mediapipe-task-retrieval/tool/generate_reference.py \
+              packages/mediapipe-task-retrieval/models/embeddinggemma-2-text-vision-440m.litertlm \
+              "$out/embedding_gemma_2_text_vision_reference.json" 2>&1 | tee "$out/generate.log"
+          done
+          cmp build/refgen/retrieval/embedding_gemma_2_text_vision_reference.json \
+            build/refgen/retrieval-run2/embedding_gemma_2_text_vision_reference.json && echo 'retrieval: two runs identical' || echo 'retrieval: two runs DIFFER'
+          cp build/refgen/retrieval/embedding_gemma_2_text_vision_reference.json "$fixture"
+      - name: Retrieval package against the new reference (family.yaml's command)
+        if: ${{ !cancelled() }}
+        working-directory: packages/mediapipe-task-retrieval
+        run: dart test --timeout 180s --reporter expanded 2>&1 | tee "$GITHUB_WORKSPACE/build/refgen/logs/02-retrieval-test.log"
+
+      # 2. Modern text.
+      - name: Modern text references and the modern-text suite against them (tool/test_modern_text.py)
+        if: ${{ !cancelled() }}
+        run: python3 -B tool/test_modern_text.py 2>&1 | tee build/refgen/logs/03-test-modern-text.log
+      - name: Modern text references, a second time
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -B packages/mediapipe-task-text/tool/prepare_modern_text_reference.py \
+            --python "$PY" --output-dir build/refgen/modern-text-run2 2>&1 | tee build/refgen/logs/03-modern-text-run2.log
+          for task in embedding_gemma proofreader summarizer; do
+            cmp "build/modern-text-reference/$task.json" "build/refgen/modern-text-run2/$task.json" \
+              && echo "$task: two runs identical" || echo "$task: two runs DIFFER"
+          done
+      - name: Classic text reference
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -B packages/mediapipe-task-text/tool/prepare_classic_text_reference.py \
+            --python "$PY" --output-dir build/classic-text-reference 2>&1 | tee build/refgen/logs/04-classic-text.log
+      - name: Put the text references over the checked-in ones
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p build/refgen/text-checked-in
+          for task in embedding_gemma proofreader summarizer classic_text; do
+            cp "$TEXT_FIXTURES/$task/official_reference.json" "build/refgen/text-checked-in/$task.json"
+          done
+          for task in embedding_gemma proofreader summarizer; do
+            cp "build/modern-text-reference/$task.json" "$TEXT_FIXTURES/$task/official_reference.json"
+          done
+          cp build/classic-text-reference/official_reference.json "$TEXT_FIXTURES/classic_text/official_reference.json"
+          git status --porcelain
+
+      # 3. The option matrix a second time, to see what changes between runs.
+      - name: Task benchmarks option matrix, a second run
+        if: ${{ !cancelled() }}
+        run: |
+          root="$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+          "$PY" -B tool/task_benchmarks/generate_reference.py --python-package-root "$root" \
+            --output build/refgen/options-reference-run2.json.gz > build/refgen/logs/05-options-run2.log 2>&1
+          tail -1 build/refgen/logs/05-options-run2.log
+
+      # 4. Speech and Decision baselines (their jobs prepare their own on the
+      # runner; these are the checked-in fallbacks).
+      - name: Decision references
+        if: ${{ !cancelled() }}
+        run: |
+          (cd packages/mediapipe-task-decision && dart tool/download_models.dart laya_s256 embedding_gemma_2_text_vision)
+          mkdir -p build/refgen/decision-checked-in
+          cp packages/mediapipe-task-decision/test/fixtures/*.json build/refgen/decision-checked-in/
+          python3 -B packages/mediapipe-task-decision/tool/prepare_decision_reference.py \
+            --python "$PY" --output-dir build/decision-reference 2>&1 | tee build/refgen/logs/06-decision.log
+          for name in embedding_gemma_2_text_vision_reference.json laya_s256_reference.json; do
+            cp "build/decision-reference/$name" packages/mediapipe-task-decision/test/fixtures/
+          done
+      - name: Speech references
+        if: ${{ !cancelled() }}
+        run: |
+          (cd packages/mediapipe-task-audio && dart tool/download_models.dart parakeet_tdt_v3 phonon pocket_tts_en kokoro)
+          mkdir -p build/refgen/audio-checked-in
+          cp packages/mediapipe-task-audio/test/fixtures/official_*.json build/refgen/audio-checked-in/
+          python3 -B packages/mediapipe-task-audio/tool/prepare_speech_reference.py \
+            --python "$PY" --output-dir build/audio-reference 2>&1 | tee build/refgen/logs/07-speech.log
+          for name in official_kokoro_reference.json official_pocket_tts_reference.json \
+              official_speech_error_reference.json official_speech_reference.json; do
+            cp "build/audio-reference/$name" packages/mediapipe-task-audio/test/fixtures/
+          done
+
+      # 5. What "Stable Flutter / macOS arm64" runs after its analyze step,
+      # which stopped it on 53345a7.
+      - name: GPU references on this runner (as native-tasks)
+        if: ${{ !cancelled() }}
+        env:
+          MEDIAPIPE_GPU_REFERENCE_DIR: ${{ github.workspace }}/build/gpu-reference
+        run: |
+          python3 -B packages/mediapipe-task-vision/tool/prepare_gpu_reference.py \
+            --object-detector --landmark-tasks --image-tasks --segmenter-tasks > build/refgen/logs/08-gpu-reference.log 2>&1
+          tail -3 build/refgen/logs/08-gpu-reference.log
+      - name: make analyze and make check_format
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          make analyze 2>&1 | tee build/refgen/logs/09-analyze.log || { echo 'ANALYZE FAILED'; status=1; }
+          make check_format 2>&1 | tee build/refgen/logs/09-check-format.log || { echo 'CHECK_FORMAT FAILED'; status=1; }
+          exit $status
+      - name: make test_only, every package even after a failure
+        if: ${{ !cancelled() }}
+        env:
+          MEDIAPIPE_GPU_REFERENCE_DIR: ${{ github.workspace }}/build/gpu-reference
+          MEDIAPIPE_CLASSIC_TEXT_REFERENCE_DIR: ${{ github.workspace }}/build/classic-text-reference
+        run: |
+          status=0
+          for target in core $(ls -d packages/mediapipe-task-* | sed 's#.*/mediapipe-task-##' | sort); do
+            if make "test_$target" 2>&1 | tee "build/refgen/logs/10-test_$target.log"; then
+              echo "test_$target passed" | tee -a build/refgen/test-status.txt
+            else
+              echo "test_$target FAILED" | tee -a build/refgen/test-status.txt
+              status=1
+            fi
+          done
+          cat build/refgen/test-status.txt
+          exit $status
+      - name: Text package with the checked-in classic baseline (no reference directory)
+        if: ${{ !cancelled() }}
+        working-directory: packages/mediapipe-task-text
+        run: dart test --timeout 180s --reporter expanded 2>&1 | tee "$GITHUB_WORKSPACE/build/refgen/logs/11-text-no-env.log"
+
+      # 6. Interactive Segmenter: this host's masks, packed over the goldens.
+      - name: Dump and pack the Interactive Segmenter masks, then test against them
+        if: ${{ !cancelled() }}
+        working-directory: packages/mediapipe-task-vision
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/build/is-dump"
+          MEDIAPIPE_IS_GOLDEN_DUMP="$GITHUB_WORKSPACE/build/is-dump" \
+            dart test test/interactive_segmenter_test.dart --plain-name "stateful CPU masks" --reporter expanded || true
+          ls -la "$GITHUB_WORKSPACE/build/is-dump"
+          python3 -B tool/pack_interactive_segmenter_goldens.py --set macos_arm64 "$GITHUB_WORKSPACE/build/is-dump"
+          git status --porcelain test/fixtures/interactive_segmentation
+          dart test test/interactive_segmenter_test.dart --timeout 180s --reporter expanded 2>&1 | tee "$GITHUB_WORKSPACE/build/refgen/logs/12-is-test.log"
+
+      # 7. "Modern text tasks / fresh macOS consumer" and the vision consumer.
+      - name: Fresh macOS consumer (test_embedding_macos.py)
+        if: ${{ !cancelled() }}
+        env:
+          MEDIAPIPE_CLASSIC_TEXT_REFERENCE_DIR: ${{ github.workspace }}/build/classic-text-reference
+        run: python3 -B packages/mediapipe-task-text/tool/test_embedding_macos.py 2>&1 | tee build/refgen/logs/13-consumer.log
+      - name: make test_text_stream_bridge
+        if: ${{ !cancelled() }}
+        run: make test_text_stream_bridge 2>&1 | tee build/refgen/logs/13-stream-bridge.log
+      - name: make test_vision_flutter
+        if: ${{ !cancelled() }}
+        env:
+          MEDIAPIPE_GPU_REFERENCE_DIR: ${{ github.workspace }}/build/gpu-reference
+        run: make test_vision_flutter 2>&1 | tee build/refgen/logs/14-vision-flutter.log
+
+      - name: Collect what changed
+        if: always()
+        run: |
+          mkdir -p build/refgen
+          git status --porcelain | tee build/refgen/git-status.txt
+          git diff --stat -- packages tool | tee build/refgen/git-diff-stat.txt
+          git diff --binary -- 'packages/*/test/fixtures' > build/refgen/fixtures.patch
+          ls -la build/refgen
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: macos-references-1.5.0
+          path: |
+            build/refgen/
+            build/modern-text-reference/
+            build/ci-tmp/modern-text/
+            build/classic-text-reference/
+            build/decision-reference/
+            build/audio-reference/
+            build/is-dump/
+            build/gpu-reference/**/*.json
+            build/gpu-reference/*.log
+            build/ci-tmp/embedding-consumer-*/report.json
+            build/ci-tmp/embedding-consumer-*/*.log
+            !build/ci-tmp/modern-text/text_stream_bridge_test*
+          if-no-files-found: warn
