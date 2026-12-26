@@ -107,6 +107,13 @@ jobs:
           done
           cp build/classic-text-reference/official_reference.json "$TEXT_FIXTURES/classic_text/official_reference.json"
           git status --porcelain
+          # The receipt names the baseline it was compared with, which the
+          # line above replaced: prepare again, as a job on the new tree would.
+          cp -R build/classic-text-reference build/refgen/classic-text-first
+          python3 -B packages/mediapipe-task-text/tool/prepare_classic_text_reference.py \
+            --python "$PY" --output-dir build/classic-text-reference 2>&1 | tee build/refgen/logs/04-classic-text-again.log
+          cmp build/refgen/classic-text-first/official_reference.json build/classic-text-reference/official_reference.json \
+            && echo 'classic text: two runs identical' || echo 'classic text: two runs DIFFER'
 
       # 3. The option matrix a second time, to see what changes between runs.
       - name: Task benchmarks option matrix, a second run
@@ -159,6 +166,12 @@ jobs:
           status=0
           make analyze 2>&1 | tee build/refgen/logs/09-analyze.log || { echo 'ANALYZE FAILED'; status=1; }
           make check_format 2>&1 | tee build/refgen/logs/09-check-format.log || { echo 'CHECK_FORMAT FAILED'; status=1; }
+          git diff -- '*analysis_options.yaml' > build/refgen/analysis-options.diff || true
+          # What this Dart's formatter wants, and check_format after it.
+          dart --version
+          (cd packages/mediapipe-task-retrieval && dart format test/retrieval_unit_test.dart)
+          git diff -- packages/mediapipe-task-retrieval/test/retrieval_unit_test.dart | tee build/refgen/format.patch
+          make check_format 2>&1 | tee build/refgen/logs/09-check-format-after.log || { echo 'CHECK_FORMAT STILL FAILS'; status=1; }
           exit $status
       - name: make test_only, every package even after a failure
         if: ${{ !cancelled() }}
