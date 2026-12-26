@@ -229,7 +229,7 @@ jobs:
           mkdir -p build/refgen
           git status --porcelain | tee build/refgen/git-status.txt
           git diff --stat -- packages tool | tee build/refgen/git-diff-stat.txt
-          git diff --binary -- 'packages/*/test/fixtures' > build/refgen/fixtures.patch
+          git diff --binary -- packages/mediapipe-task-audio/test/fixtures packages/mediapipe-task-decision/test/fixtures packages/mediapipe-task-retrieval/test/fixtures packages/mediapipe-task-text/test/fixtures packages/mediapipe-task-vision/test/fixtures > build/refgen/fixtures.patch
           ls -la build/refgen
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
