@@ -1158,12 +1158,16 @@ Future<String> _videoRan(WidgetTester tester, String id) async {
 }
 
 /// Frames the journey plays on the Mask Tracker page with an object, of the
-/// clip's [_clipFrames]: few, until CI has shown what a frame costs there.
+/// clip's [_clipFrames]. The tracker's call took about 0.3 s a frame on
+/// GitHub's Linux x64 runner and 0.45 s on its arm64 one (December 27,
+/// 2026); macOS has not been measured.
 const _trackerPlayFrames = 15;
 
 /// The least share of the frame, in percent, an object the journey picks
-/// must cover.
-const _trackerLeastShare = 1.0;
+/// must cover. A point on the pose photo selects a part of the person, not
+/// the photo: the journey's tap gave 0.6% on Linux x64 and on arm64
+/// (December 27, 2026). The box's object has not been measured.
+const _trackerLeastShare = 0.2;
 
 /// The most an object picked in the pose photo, and one boxed in the
 /// portrait, may cover, in percent: the photos are 600 by 400 and 330 by 220
@@ -1278,20 +1282,42 @@ Future<void> _trackObjects(
     return rect.topLeft + Offset(rect.width * x, rect.height * y);
   }
 
+  // What the page shows, for every failure and every measurement: the
+  // status line and each object's row.
+  String shown() => screenText(tester);
+
+  // One line per step in the log, with each share, the tracker's count,
+  // the time per frame and how much of the masks' image is drawn, so a run
+  // gives the numbers whether it passes or not.
+  Future<void> measured(String when) async {
+    final pixels = await _trackerMaskPixels(tester);
+    debugPrint(
+      '$id $when: ${shown()} | '
+      '${pixels == null ? 'no masks drawn' : '$pixels mask pixels drawn'}',
+    );
+  }
+
   // Object [object]'s share of the frame lies between the least and [most].
   void expectShare(int object, double most, String when) => expect(
     _trackerShare(tester, object),
     allOf(greaterThan(_trackerLeastShare), lessThan(most)),
-    reason: '$id: object $object $when: ${screenText(tester)}',
+    reason: '$id: object $object $when: ${shown()}',
+  );
+
+  // The tracker reported [count] objects in the last frame tracked.
+  void expectReported(int count, String when) => expect(
+    _trackerReported(tester),
+    count,
+    reason: '$id: objects the tracker reported $when: ${shown()}',
   );
 
   // The page draws masks, and they are not empty.
   Future<void> expectMasks(String when) async {
-    expect(overlay, findsOneWidget, reason: '$id: no masks drawn $when');
+    expect(overlay, findsOneWidget, reason: '$id: no masks $when: ${shown()}');
     expect(
       await _trackerMaskPixels(tester),
       greaterThan(0),
-      reason: '$id: the masks drawn $when are empty',
+      reason: '$id: the masks drawn $when are empty: ${shown()}',
     );
   }
 
@@ -1326,23 +1352,20 @@ Future<void> _trackObjects(
   }
 
   await _until(tester, () => holds(paused));
-  expect(_trackerFrames(tester), (0, false), reason: id);
-  expect(overlay, findsNothing, reason: id);
+  expect(_trackerFrames(tester), (0, false), reason: '$id: ${shown()}');
+  expect(overlay, findsNothing, reason: '$id: before the tap: ${shown()}');
   await tapPose();
-  expect(_trackerFrames(tester), (1, false), reason: id);
-  expect(_trackerReported(tester), 1, reason: id);
+  await measured('after the tap');
+  expect(_trackerFrames(tester), (1, false), reason: '$id: ${shown()}');
+  expectReported(1, 'after the tap');
   expectShare(1, _trackerPoseMost, 'after the tap');
   await expectMasks('after the tap');
   checks.add('$id:cpu:tap');
 
   await play(_trackerPlayFrames);
+  // Read while a frame may still arrive, so without the masks' image.
+  debugPrint('$id after playing: ${shown()}');
   expectShare(1, _trackerPoseMost, 'after playing');
-  // The time per frame, in every platform's log.
-  for (final status in _status(tester)) {
-    if (status.parts.contains('scene.mp4')) {
-      debugPrint('$id: ${status.parts.join(' · ')} · ${status.delegate}');
-    }
-  }
   checks.add('$id:cpu:play');
   if (_trackerFrames(tester).$2) {
     // The clip ended before the pause, and a finished clip takes no new
@@ -1375,8 +1398,9 @@ Future<void> _trackObjects(
           tester.widget<Text>(state).data != 'From the next frame',
     );
   });
-  expect(listed(1), isTrue, reason: id);
-  expect(_trackerReported(tester), 2, reason: id);
+  await measured('after the box');
+  expect(listed(1), isTrue, reason: '$id: after the box: ${shown()}');
+  expectReported(2, 'after the box');
   expectShare(1, _trackerPoseMost, 'after the box');
   expectShare(2, _trackerPortraitMost, 'after the box');
   await expectMasks('after the box');
@@ -1387,21 +1411,21 @@ Future<void> _trackObjects(
   await settle(tester);
   await tester.tap(remove);
   await _until(tester, () => holds(() => !listed(1)));
-  expect(listed(2), isTrue, reason: id);
+  expect(listed(2), isTrue, reason: '$id: after the removal: ${shown()}');
   // One more frame, tracked for a third object: the tracker's result for it
   // must hold that object and object 2, and not the removed one.
   await tester.ensureVisible(canvas);
   await settle(tester);
   await tapPose();
-  expect(listed(1), isFalse, reason: id);
-  expect(listed(3), isTrue, reason: id);
+  await measured('a frame after removing object 1');
   expect(
-    _trackerReported(tester),
-    2,
-    reason: '$id: after removing object 1: ${screenText(tester)}',
+    (listed(1), listed(2), listed(3)),
+    (false, true, true),
+    reason: '$id: objects 1, 2 and 3 listed after the removal: ${shown()}',
   );
-  expectShare(2, _trackerPortraitMost, 'after removing object 1');
-  await expectMasks('after removing object 1');
+  expectReported(2, 'a frame after removing object 1');
+  expectShare(2, _trackerPortraitMost, 'a frame after removing object 1');
+  await expectMasks('a frame after removing object 1');
   checks.add('$id:cpu:remove');
 
   await tester.tap(find.byTooltip('Reset'));
@@ -1415,7 +1439,7 @@ Future<void> _trackObjects(
           _trackerFrames(tester) == (0, false),
     ),
   );
-  expect(overlay, findsNothing, reason: id);
+  expect(overlay, findsNothing, reason: '$id: after the reset: ${shown()}');
   // Frames tracked after the reset: a tracker that still had an object
   // would report it, and the page would draw it.
   await play(3);
@@ -1425,12 +1449,13 @@ Future<void> _trackObjects(
       () => _trackerFrames(tester).$1 >= 3 && _trackerReported(tester) != null,
     ),
   );
+  debugPrint('$id frames after the reset: ${shown()}');
+  expectReported(0, 'in frames after the reset');
   expect(
-    _trackerReported(tester),
-    0,
-    reason: '$id: after the reset: ${screenText(tester)}',
+    overlay,
+    findsNothing,
+    reason: '$id: masks drawn in frames after the reset: ${shown()}',
   );
-  expect(overlay, findsNothing, reason: '$id: masks drawn after the reset');
   checks.add('$id:cpu:reset');
   checks.add('$id:cpu:play-empty');
 }

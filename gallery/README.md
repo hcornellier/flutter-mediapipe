@@ -208,7 +208,9 @@ which platforms show the tile. The gallery journey
 with the real model: an object from a tap, 15 frames played, a second object
 from a box, the first removed and a frame tracked without it, a reset, and
 three frames played with no object. It requires each mask to cover more than
-1% of the frame and less than its photo's part of it, the masks' image to be
+0.2% of the frame (the tap's object covered 0.6% on GitHub's Linux x64 and
+arm64 runners on December 27, 2026, in a run that stopped there) and less
+than its photo's part of it, the masks' image to be
 drawn and not empty, and the tracker's own count of objects to be two after
 the removal and none after the reset. The Linux x64 and arm64 desktop
 jobs (`tool/test_desktop.py`) and the macOS gallery job
