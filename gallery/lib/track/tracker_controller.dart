@@ -12,12 +12,26 @@ import 'object_mask_overlay.dart';
 /// One object the page tracks, as the frame on screen shows it.
 @immutable
 final class TrackedEntry {
-  /// The object added under [id]; without a [share], no frame has been
-  /// tracked with it yet.
-  const TrackedEntry(this.id, {this.share, this.lost = false});
+  /// The object added under [id] and drawn in the color of [slot]; without
+  /// a [share], no frame has been tracked with it yet.
+  const TrackedEntry(
+    this.id, {
+    required this.slot,
+    this.share,
+    this.lost = false,
+  });
 
-  /// The id the object was added with: 1 for the first, counting up.
+  /// The id the object was added with: 1 for the first, counting up. An id
+  /// is not used again until a reset, also after its object is removed or
+  /// refused.
   final int id;
+
+  /// Which of [trackColors] the object has: the lowest one free when it was
+  /// added, so no two objects tracked at once share a color.
+  final int slot;
+
+  /// The object's color, for its mask and its row.
+  ui.Color get color => trackColor(slot);
 
   /// The part of the frame the object's mask covers, from 0 to 1, or null
   /// until a frame has been tracked with the object.
@@ -48,7 +62,12 @@ class TrackerController extends ChangeNotifier {
     required this.openTracker,
     required this.path,
     required this.name,
+    this.prepare = prepareFrame,
   });
+
+  /// Converts a decoded frame for the task and the view: [prepareFrame],
+  /// which tests wrap to see what becomes of each frame's image.
+  final Future<PreparedFrame> Function(VideoFrame frame) prepare;
 
   /// The most objects the page tracks at once, one per color of
   /// [trackColors]. Google's limit with the EdgeTAM model is 15
@@ -116,14 +135,17 @@ class TrackerController extends ChangeNotifier {
   /// The timestamp of the last frame decoded, in milliseconds.
   int? lastTimestamp;
 
-  /// How many frames the file declares: its duration times its frame rate.
-  int? expectedFrames;
+  /// How many objects the tracker reported in the last frame tracked,
+  /// whatever the page lists.
+  int reported = 0;
 
-  double _totalTrackMilliseconds = 0;
+  double _totalFrameMilliseconds = 0;
 
-  /// Mean time of the tracker's call per frame.
-  double get averageTrackMilliseconds =>
-      frames == 0 ? 0 : _totalTrackMilliseconds / frames;
+  /// Mean time per frame: conversion for the task and the view, the
+  /// tracker's call, and the masks made into an image. The first frame is
+  /// converted when the file opens, so its conversion is not in it.
+  double get averageFrameMilliseconds =>
+      frames == 0 ? 0 : _totalFrameMilliseconds / frames;
 
   /// Whether a tap or a drag adds an object now.
   bool get canSelect =>
@@ -183,8 +205,8 @@ class TrackerController extends ChangeNotifier {
         frames = 0;
         duplicates = 0;
         lastTimestamp = null;
-        expectedFrames = null;
-        _totalTrackMilliseconds = 0;
+        reported = 0;
+        _totalFrameMilliseconds = 0;
         final opened = _reader = await VideoFileReader.open(path);
         if (generation != _generation) return;
         // The tracker takes no rotation, so a clip stored on its side would
@@ -195,12 +217,6 @@ class TrackerController extends ChangeNotifier {
             'this page needs an upright clip.',
           );
         }
-        if ((opened.duration, opened.frameRate) case (
-          final duration?,
-          final rate?,
-        )) {
-          expectedFrames = (duration.inMicroseconds * rate / 1e6).round();
-        }
         final frame = await opened.next();
         if (generation != _generation) {
           if (frame != null) discardFrame(frame);
@@ -208,7 +224,7 @@ class TrackerController extends ChangeNotifier {
         }
         if (frame == null) throw StateError('$name has no frames.');
         final timestamp = (frame.timestampMicroseconds / 1000).round();
-        final prepared = await prepareFrame(frame);
+        final prepared = await prepare(frame);
         if (generation != _generation) {
           prepared.picture.dispose();
           return;
@@ -238,7 +254,12 @@ class TrackerController extends ChangeNotifier {
     if (!canSelect) return;
     final generation = _generation;
     final id = _nextId++;
-    entries = [...entries, TrackedEntry(id)];
+    final taken = {for (final entry in entries) entry.slot};
+    var slot = 0;
+    while (taken.contains(slot)) {
+      slot++;
+    }
+    entries = [...entries, TrackedEntry(id, slot: slot)];
     failure = null;
     _changed();
     unawaited(
@@ -347,6 +368,7 @@ class TrackerController extends ChangeNotifier {
       _pending = null;
       // Null for the first frame, which is on screen already.
       ui.Image? decoded;
+      final clock = Stopwatch()..start();
       while (next == null) {
         final frame = await _reader!.next();
         if (generation != _generation) {
@@ -366,7 +388,9 @@ class TrackerController extends ChangeNotifier {
           continue;
         }
         lastTimestamp = timestamp;
-        final prepared = await prepareFrame(frame);
+        // A skipped frame's decoding is not this frame's time.
+        clock.reset();
+        final prepared = await prepare(frame);
         if (generation != _generation) {
           prepared.picture.dispose();
           return;
@@ -375,25 +399,24 @@ class TrackerController extends ChangeNotifier {
         next = (input: prepared.input, timestamp: timestamp);
       }
       ui.Image? masks;
-      final clock = Stopwatch();
       try {
-        clock.start();
         final result = await _tracker!.trackForVideo(
           next.input,
           timestampMilliseconds: next.timestamp,
         );
-        clock.stop();
         if (generation != _generation) {
           decoded?.dispose();
           return;
         }
         masks = await _overlayFor(result.objects);
+        clock.stop();
         if (generation != _generation) {
           decoded?.dispose();
           masks?.dispose();
           return;
         }
         _objects = result.objects;
+        reported = result.objects.length;
       } catch (_) {
         decoded?.dispose();
         rethrow;
@@ -406,9 +429,9 @@ class TrackerController extends ChangeNotifier {
       overlay = masks;
       // An object added after this frame was submitted is not in its result
       // and stays as it is.
-      entries = [for (final entry in entries) _entryFor(entry.id) ?? entry];
+      entries = [for (final entry in entries) _entryFor(entry) ?? entry];
       frames++;
-      _totalTrackMilliseconds += clock.elapsedMicroseconds / 1000;
+      _totalFrameMilliseconds += clock.elapsedMicroseconds / 1000;
       _changed();
     } catch (problem) {
       if (generation == _generation) {
@@ -419,12 +442,13 @@ class TrackerController extends ChangeNotifier {
     }
   }
 
-  TrackedEntry? _entryFor(int id) {
+  TrackedEntry? _entryFor(TrackedEntry entry) {
     for (final object in _objects) {
-      if (object.id != id) continue;
+      if (object.id != entry.id) continue;
       final mask = object.mask;
       return TrackedEntry(
-        id,
+        entry.id,
+        slot: entry.slot,
         share: mask == null
             ? 0
             : objectPixels(mask) / (mask.width * mask.height),
@@ -434,12 +458,15 @@ class TrackerController extends ChangeNotifier {
     return null;
   }
 
-  /// The masks of [objects] as one image, or null when none has a mask.
+  /// The masks of [objects] as one image, or null when none has a mask. An
+  /// object the tracker reports that the page does not list is drawn too, in
+  /// a color of its id, so that it shows.
   Future<ui.Image?> _overlayFor(List<TrackedObject> objects) {
+    final slots = {for (final entry in entries) entry.id: entry.slot};
     final layers = <ObjectMaskLayer>[
       for (final object in objects)
         if (object.mask case final mask?)
-          (mask: mask, color: trackColor(object.id)),
+          (mask: mask, color: trackColor(slots[object.id] ?? object.id - 1)),
     ];
     if (layers.isEmpty) return Future.value();
     final width = layers.first.mask.width;

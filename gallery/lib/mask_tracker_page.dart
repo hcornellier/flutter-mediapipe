@@ -10,7 +10,6 @@ import 'gallery_theme.dart';
 import 'live/task_settings.dart';
 import 'live/task_settings_panel.dart';
 import 'main.dart';
-import 'track/object_mask_overlay.dart';
 import 'track/tracker_controller.dart';
 import 'ui/components.dart';
 import 'ui/design.dart';
@@ -78,7 +77,12 @@ class _MaskTrackerPageState extends State<MaskTrackerPage>
   }
 
   void _onChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      // The canvas drops its gesture handlers once nothing can be selected,
+      // so a drag in progress then never ends: its box goes with them.
+      if (!_controller.canSelect) _down = _dragFrom = _dragTo = null;
+    });
   }
 
   @override
@@ -205,7 +209,10 @@ class _MaskTrackerPageState extends State<MaskTrackerPage>
                     filterQuality: FilterQuality.low,
                   ),
                 if ((_dragFrom, _dragTo) case (final from?, final to?))
-                  CustomPaint(painter: _BoxPainter(Rect.fromPoints(from, to))),
+                  CustomPaint(
+                    key: const ValueKey('track-box'),
+                    painter: _BoxPainter(Rect.fromPoints(from, to)),
+                  ),
               ],
             ),
           );
@@ -320,9 +327,12 @@ class _MaskTrackerPageState extends State<MaskTrackerPage>
             '${_count(controller.frames, 'frame')}'
                 '${controller.done ? ' done' : ''}',
             _count(entries.length, 'object'),
-            if (controller.frames > 0)
-              '${controller.averageTrackMilliseconds.toStringAsFixed(1)} ms '
+            if (controller.frames > 0) ...[
+              // What the tracker reported, whatever the card lists.
+              '${controller.reported} in the last result',
+              '${controller.averageFrameMilliseconds.toStringAsFixed(1)} ms '
                   'per frame',
+            ],
             if (controller.duplicates > 0) '${controller.duplicates} repeated',
           ],
           delegate: 'CPU',
@@ -341,7 +351,7 @@ class _MaskTrackerPageState extends State<MaskTrackerPage>
                       Row(
                         key: ValueKey('track-object-${entry.id}'),
                         children: [
-                          StatusDot(color: trackColor(entry.id)),
+                          StatusDot(color: entry.color),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(

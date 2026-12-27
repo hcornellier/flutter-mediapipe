@@ -3,9 +3,9 @@ import 'dart:ui' show Color;
 
 import 'package:mediapipe_vision/mediapipe_vision.dart' show ObjectMask;
 
-/// The colors the Mask Tracker page gives its objects, by the order they
-/// were added; the ninth object would repeat the first, and the page stops
-/// at eight.
+/// The colors the Mask Tracker page gives its objects: one per object it
+/// tracks at once. An object takes the first color no other tracked object
+/// has, and gives it back when it is removed.
 const trackColors = <Color>[
   Color(0xFF43EEB5),
   Color(0xFFFFB300),
@@ -17,8 +17,8 @@ const trackColors = <Color>[
   Color(0xFFFF7043),
 ];
 
-/// The color of the object added under [id]; the page numbers them from 1.
-Color trackColor(int id) => trackColors[(id - 1) % trackColors.length];
+/// The color in [slot] of [trackColors], counted from 0.
+Color trackColor(int slot) => trackColors[slot % trackColors.length];
 
 /// How opaque a mask is drawn over the frame, out of 255.
 const _maskAlpha = 140;

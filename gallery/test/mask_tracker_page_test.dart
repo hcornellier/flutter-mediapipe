@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mediapipe_gallery/catalog.dart';
 import 'package:mediapipe_gallery/main.dart';
 import 'package:mediapipe_gallery/mask_tracker_page.dart';
+import 'package:mediapipe_gallery/track/object_mask_overlay.dart';
 import 'package:mediapipe_gallery/ui/components.dart';
 import 'package:mediapipe_vision/mediapipe_vision.dart';
 
@@ -138,7 +139,8 @@ void main() {
     expect(find.text('Object 1'), findsOneWidget);
     expect(stateOf(tester, 1), '25.0% of the frame');
     expect(status(tester).sublist(0, 3), ['scene.mp4', '1 frame', '1 object']);
-    expect(status(tester)[3], matches(RegExp(r'^\d+\.\d ms per frame$')));
+    expect(status(tester)[3], '1 in the last result');
+    expect(status(tester)[4], matches(RegExp(r'^\d+\.\d ms per frame$')));
     await closePage(tester);
   });
 
@@ -256,6 +258,67 @@ void main() {
     expect(status(tester), contains('2 frames'));
     expect(status(tester), contains('1 object'));
     await closePage(tester);
+  });
+
+  testWidgets('each object has a color of its own, on its row', (tester) async {
+    await openPage(tester);
+    await tester.tapAt(at(tester, 0.3, 0.3));
+    await tester.tapAt(at(tester, 0.7, 0.7));
+    await until(tester, () => status(tester).contains('2 frames'));
+    Color? dot(int id) => tester
+        .widget<StatusDot>(
+          find.descendant(
+            of: find.byKey(ValueKey('track-object-$id')),
+            matching: find.byType(StatusDot),
+          ),
+        )
+        .color;
+    expect(dot(1), trackColor(0));
+    expect(dot(2), trackColor(1));
+    await closePage(tester);
+  });
+
+  testWidgets('a box being dragged goes when the clip ends under it', (
+    tester,
+  ) async {
+    await openPage(tester);
+    final box = find.byKey(const ValueKey('track-box'));
+    // The clip plays, held at its first frame, while the drag begins.
+    backend.gate = Completer<void>();
+    await tester.tap(find.byTooltip('Play'));
+    await until(tester, () => backend.timestamps.length == 1);
+    final size = tester.getSize(canvas);
+    final drag = await tester.startGesture(at(tester, 0.2, 0.2));
+    await drag.moveBy(Offset(size.width * 0.3, size.height * 0.3));
+    await drag.moveBy(Offset(size.width * 0.2, size.height * 0.2));
+    await tester.pump();
+    expect(box, findsOneWidget);
+    backend.gate!.complete();
+    backend.gate = null;
+    await until(tester, () => status(tester).contains('3 frames done'));
+    expect(box, findsNothing);
+    await drag.up();
+    await tester.pump();
+    expect(backend.selections, isEmpty);
+    expect(tester.takeException(), isNull);
+    await closePage(tester);
+  });
+
+  testWidgets('leaving while a later frame is with the tracker ends '
+      'cleanly', (tester) async {
+    await openPage(tester);
+    await tester.tapAt(at(tester, 0.5, 0.5));
+    await until(tester, () => status(tester).contains('1 frame'));
+    backend.gate = Completer<void>();
+    await tester.tap(find.byTooltip('Play'));
+    await until(tester, () => backend.calls.contains('track 33'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(backend.calls.last, 'track 33');
+    backend.gate!.complete();
+    await until(tester, () => backend.calls.last == 'dispose');
+    expect(clip.calls.last, 'close');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a lost object says so', (tester) async {

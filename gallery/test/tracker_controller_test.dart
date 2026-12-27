@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mediapipe_gallery/live/video_frame_image.dart';
+import 'package:mediapipe_gallery/track/object_mask_overlay.dart';
 import 'package:mediapipe_gallery/track/tracker_controller.dart';
 import 'package:mediapipe_vision/mediapipe_vision.dart';
 
@@ -15,9 +18,14 @@ void main() {
   late FakeMaskTracker backend;
   late FakeClip clip;
 
+  // The image of every frame the controller converts, in order: the first
+  // frame's, then one per frame decoded to be tracked.
+  late List<ui.Image> pictures;
+
   setUp(() {
     backend = FakeMaskTracker();
     clip = FakeClip()..install();
+    pictures = [];
   });
 
   tearDown(() => clip.uninstall());
@@ -27,6 +35,11 @@ void main() {
         openTracker: open,
         path: '/clips/scene.mp4',
         name: 'scene.mp4',
+        prepare: (frame) async {
+          final prepared = await prepareFrame(frame);
+          pictures.add(prepared.picture);
+          return prepared;
+        },
       );
 
   Future<TrackerController> opened() async {
@@ -64,7 +77,6 @@ void main() {
     expect(controller.frameSize, const Size(2, 2));
     expect(controller.overlay, isNull);
     expect(controller.frames, 0);
-    expect(controller.expectedFrames, 3);
     expect(controller.entries, isEmpty);
     expect(controller.canSelect, isTrue);
     expect(controller.canPlay, isTrue);
@@ -328,6 +340,140 @@ void main() {
       false,
     ]);
     await finish(controller);
+  });
+
+  test('no two objects tracked at once share a color', () async {
+    // Long enough that the clip does not end, which would stop selections.
+    clip.uninstall();
+    clip = FakeClip([for (var i = 0; i < 40; i++) i * 40000])..install();
+    final controller = await opened();
+    for (var i = 0; i < TrackerController.maxObjects; i++) {
+      controller.select(point);
+    }
+    Set<ui.Color> colors() => {
+      for (final entry in controller.entries) entry.color,
+    };
+    expect(controller.entries.map((entry) => entry.slot), [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+    ]);
+    expect(colors(), trackColors.toSet());
+    // The ninth id takes the color the removed object gave back, not the
+    // first object's.
+    controller.remove(2);
+    await until(() => controller.entries.length == 7);
+    controller.select(point);
+    expect(controller.entries.last.id, 9);
+    expect(controller.entries.last.slot, 1);
+    expect(controller.entries, hasLength(TrackerController.maxObjects));
+    expect(colors(), hasLength(TrackerController.maxObjects));
+    // A refused object spends an id and gives its color back as well.
+    controller.remove(1);
+    await until(() => controller.entries.length == 7);
+    backend.refuseAdd = const TaskException('No room for another object.');
+    controller.select(point);
+    await until(() => controller.failure != null);
+    backend.refuseAdd = null;
+    controller.select(point);
+    expect(controller.entries.last.id, 11);
+    expect(controller.entries.last.slot, 0);
+    expect(colors(), hasLength(TrackerController.maxObjects));
+    await finish(controller);
+  });
+
+  test('a tracked frame replaces the frame and the masks on screen and '
+      'disposes the ones it replaces', () async {
+    final controller = await opened();
+    controller.select(point);
+    await until(() => controller.frames == 1);
+    // The first frame was on screen already: only its masks are new.
+    final first = controller.picture!;
+    final firstMasks = controller.overlay!;
+    expect(pictures, [first]);
+    controller.select(point);
+    await until(() => controller.frames == 2);
+    expect(pictures, hasLength(2));
+    expect(controller.picture, same(pictures[1]));
+    expect(controller.overlay, isNot(same(firstMasks)));
+    expect(first.debugDisposed, isTrue);
+    expect(firstMasks.debugDisposed, isTrue);
+    expect(controller.picture!.debugDisposed, isFalse);
+    expect(controller.overlay!.debugDisposed, isFalse);
+    // Removing the objects replaces the masks and keeps the frame.
+    final secondMasks = controller.overlay!;
+    controller.remove(1);
+    await until(() => controller.entries.length == 1);
+    await until(() => !identical(controller.overlay, secondMasks));
+    expect(secondMasks.debugDisposed, isTrue);
+    expect(controller.overlay!.debugDisposed, isFalse);
+    expect(controller.picture!.debugDisposed, isFalse);
+    await finish(controller);
+  });
+
+  test('a reset during a later frame disposes that frame, the frame on '
+      'screen and its masks, and shows a new first frame', () async {
+    final controller = await opened();
+    controller.select(point);
+    await until(() => controller.frames == 1);
+    final shown = controller.picture!;
+    final masks = controller.overlay!;
+    backend.gate = Completer<void>();
+    controller.play();
+    await until(() => backend.calls.contains('track 33'));
+    // The second frame is decoded and with the tracker.
+    expect(pictures, hasLength(2));
+    final inFlight = pictures[1];
+    expect(inFlight.debugDisposed, isFalse);
+    final resetting = controller.reset();
+    // The masks go at once; the frame stays until the new one is ready.
+    expect(masks.debugDisposed, isTrue);
+    expect(controller.overlay, isNull);
+    expect(shown.debugDisposed, isFalse);
+    backend.gate!.complete();
+    backend.gate = null;
+    await resetting;
+    expect(backend.calls, ['add 1', 'track 0', 'track 33', 'reset']);
+    expect(inFlight.debugDisposed, isTrue);
+    expect(shown.debugDisposed, isTrue);
+    expect(pictures, hasLength(3));
+    expect(controller.picture, same(pictures[2]));
+    expect(controller.picture!.debugDisposed, isFalse);
+    expect(controller.overlay, isNull);
+    expect(controller.frames, 0);
+    expect(controller.entries, isEmpty);
+    await finish(controller);
+  });
+
+  test('leaving during a later frame disposes that frame, the frame on '
+      'screen and its masks once the frame has ended', () async {
+    final controller = await opened();
+    controller.select(point);
+    await until(() => controller.frames == 1);
+    final shown = controller.picture!;
+    final masks = controller.overlay!;
+    backend.gate = Completer<void>();
+    controller.play();
+    await until(() => backend.calls.contains('track 33'));
+    final inFlight = pictures[1];
+    // As the page leaves: dispose alone, which closes.
+    controller.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(backend.calls, ['add 1', 'track 0', 'track 33']);
+    expect(shown.debugDisposed, isFalse);
+    expect(masks.debugDisposed, isFalse);
+    expect(inFlight.debugDisposed, isFalse);
+    backend.gate!.complete();
+    await until(() => backend.calls.last == 'dispose');
+    await until(() => shown.debugDisposed);
+    expect(masks.debugDisposed, isTrue);
+    expect(inFlight.debugDisposed, isTrue);
+    expect(clip.calls.where((call) => call == 'close'), hasLength(1));
   });
 
   test('closing during a frame waits for it, drops its result and then '

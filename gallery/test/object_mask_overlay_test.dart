@@ -13,10 +13,9 @@ ObjectMask _mask(List<int> values, {int width = 2, int height = 2}) =>
     );
 
 void main() {
-  test('each object keeps the color of the order it was added in', () {
-    expect(trackColor(1), trackColors.first);
-    expect(trackColor(8), trackColors.last);
-    expect(trackColor(9), trackColors.first);
+  test('each slot has a color of its own', () {
+    expect(trackColor(0), trackColors.first);
+    expect(trackColor(7), trackColors.last);
     expect(trackColors.toSet(), hasLength(trackColors.length));
   });
 
@@ -42,7 +41,7 @@ void main() {
 
   test('leaves out a mask of another size', () {
     final rgba = objectMasksRgba(2, 2, [
-      (mask: _mask([255, 255, 255], width: 3, height: 1), color: trackColor(1)),
+      (mask: _mask([255, 255, 255], width: 3, height: 1), color: trackColor(0)),
     ]);
     expect(rgba, everyElement(0));
   });
