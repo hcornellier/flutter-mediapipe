@@ -19,6 +19,7 @@ import 'package:mediapipe_gallery/live/live_camera_view.dart';
 import 'package:mediapipe_gallery/live/video_frame_image.dart';
 import 'package:mediapipe_gallery/live_page.dart';
 import 'package:mediapipe_gallery/main.dart';
+import 'package:mediapipe_gallery/mask_tracker_page.dart';
 import 'package:mediapipe_gallery/retrieval_page.dart';
 import 'package:mediapipe_gallery/segment_page.dart';
 import 'package:mediapipe_gallery/speech_page.dart';
@@ -41,8 +42,8 @@ const _gpuSkipTasks = String.fromEnvironment('SDK_GPU_SKIP_TASKS');
 /// Runs every page exposed by this build through the same shell and sidebar a
 /// user opens: each camera page live on every delegate it offers, switched
 /// while running, then a still image on each, then the bundled video clip
-/// frame by frame; Image Embedder's two images, and the segmenter, text,
-/// audio and speech pages on theirs. The picker supplies bundled image bytes without a
+/// frame by frame; Image Embedder's two images, and the segmenter, tracker,
+/// text, audio and speech pages on theirs. The picker supplies bundled image bytes without a
 /// device file dialog; decoding, task creation, inference and rendering stay
 /// real.
 void main() {
@@ -188,6 +189,8 @@ void main() {
                   ? EmbedPage
                   : task.demo == GalleryDemo.segment
                   ? SegmentPage
+                  : task.demo == GalleryDemo.track
+                  ? MaskTrackerPage
                   : task.demo == GalleryDemo.text
                   ? TextPage
                   : task.demo == GalleryDemo.decision
@@ -772,6 +775,9 @@ void main() {
           );
           checks.add('${task.id}:undo-clear');
           break;
+        case GalleryDemo.track:
+          await _trackObjects(tester, task.id, checks);
+          break;
         case GalleryDemo.none:
           fail('${task.id} has no page');
       }
@@ -1149,6 +1155,182 @@ Future<String> _videoRan(WidgetTester tester, String id) async {
     );
   }
   fail('$id: the video file did not finish: ${screenText(tester)}');
+}
+
+/// Frames the journey plays on the Mask Tracker page with an object, of the
+/// clip's [_clipFrames]: few, until CI has shown what a frame costs there.
+const _trackerPlayFrames = 15;
+
+/// The least share of the frame, in percent, an object the journey picks
+/// must cover: the pose photo fills a third of the clip's frame and the
+/// portrait an eighth.
+const _trackerLeastShare = 1.0;
+
+/// The frames the Mask Tracker page has tracked and whether it says the
+/// clip is done, from its status line.
+(int, bool) _trackerFrames(WidgetTester tester) {
+  for (final status in _status(tester)) {
+    if (!status.parts.contains('scene.mp4')) continue;
+    for (final part in status.parts) {
+      final match = RegExp(r'^(\d+) frames?( done)?$').firstMatch(part);
+      if (match != null) {
+        return (int.parse(match.group(1)!), match.group(2) != null);
+      }
+    }
+  }
+  fail('The Mask Tracker page shows no frame count: ${screenText(tester)}');
+}
+
+/// The share of the frame, in percent, the Mask Tracker page shows for the
+/// object [id]; null while the object is not listed, has no tracked frame
+/// yet or is lost.
+double? _trackerShare(WidgetTester tester, int id) {
+  final state = find.byKey(ValueKey('track-object-$id-state'));
+  if (state.evaluate().isEmpty) return null;
+  final match = RegExp(
+    r'^(\d+\.\d)% of the frame$',
+  ).firstMatch(tester.widget<Text>(state).data ?? '');
+  return match == null ? null : double.parse(match.group(1)!);
+}
+
+/// Drives the Mask Tracker page on the bundled clip with the real model: an
+/// object from a tap, a few frames played, a second object from a box, one
+/// removed, a reset, and a few frames played with no object.
+Future<void> _trackObjects(
+  WidgetTester tester,
+  String id,
+  List<String> checks,
+) async {
+  final canvas = find.byKey(const ValueKey('track-canvas'));
+  final error = find.byKey(const ValueKey('track-error'));
+  await _until(
+    tester,
+    () => canvas.evaluate().isNotEmpty || error.evaluate().isNotEmpty,
+  );
+  expect(canvas, findsOneWidget, reason: '$id: ${screenText(tester)}');
+  await tester.ensureVisible(canvas);
+  await settle(tester);
+
+  FeedButton button(String tooltip) => tester.widget<FeedButton>(
+    find.byWidgetPredicate(
+      (widget) => widget is FeedButton && widget.tooltip == tooltip,
+    ),
+  );
+  bool paused() =>
+      find.byTooltip('Play').evaluate().isNotEmpty &&
+      button('Play').onPressed != null;
+  bool listed(int object) =>
+      find.byKey(ValueKey('track-object-$object')).evaluate().isNotEmpty;
+  // A refused call shows over the frame; nothing here expects one.
+  bool holds(bool Function() done) {
+    if (find.byKey(const ValueKey('track-failure')).evaluate().isNotEmpty) {
+      fail('$id: ${screenText(tester)}');
+    }
+    return done();
+  }
+
+  // A point of the frame, 0 to 1 each way, on the screen.
+  Offset at(double x, double y) {
+    final rect = tester.getRect(canvas);
+    return rect.topLeft + Offset(rect.width * x, rect.height * y);
+  }
+
+  // The middle of the pose photo, which fills x 10 to 610 and y 70 to 470
+  // of the 960 by 540 frame (gallery/tool/make_sample_clip.py). The paused
+  // page tracks one frame for the object.
+  Future<void> tapPose() async {
+    await tester.tapAt(at(0.32, 0.5));
+    await _until(
+      tester,
+      () => holds(() => (_trackerShare(tester, 1) ?? 0) > _trackerLeastShare),
+    );
+  }
+
+  // Plays until [frames] more are tracked or the clip ends, then pauses.
+  Future<void> play(int frames) async {
+    final from = _trackerFrames(tester).$1;
+    await tester.tap(find.byTooltip('Play'));
+    await _until(tester, () {
+      final (tracked, done) = _trackerFrames(tester);
+      return holds(() => done || tracked >= from + frames);
+    });
+    final pause = find.byTooltip('Pause');
+    if (pause.evaluate().isNotEmpty) await tester.tap(pause);
+    await _until(
+      tester,
+      () => holds(() => find.byTooltip('Play').evaluate().isNotEmpty),
+    );
+  }
+
+  await _until(tester, () => holds(paused));
+  expect(_trackerFrames(tester), (0, false), reason: id);
+  await tapPose();
+  expect(_trackerFrames(tester), (1, false), reason: id);
+  checks.add('$id:cpu:tap');
+
+  await play(_trackerPlayFrames);
+  expect(
+    _trackerShare(tester, 1),
+    greaterThan(_trackerLeastShare),
+    reason: '$id: object 1 after playing: ${screenText(tester)}',
+  );
+  // The time per frame, in every platform's log.
+  for (final status in _status(tester)) {
+    if (status.parts.contains('scene.mp4')) {
+      debugPrint('$id: ${status.parts.join(' · ')} · ${status.delegate}');
+    }
+  }
+  checks.add('$id:cpu:play');
+  if (_trackerFrames(tester).$2) {
+    // The clip ended before the pause, and a finished clip takes no new
+    // object: start over with the same object.
+    _note('$id: the clip ended before the journey paused it');
+    await tester.tap(find.byTooltip('Reset'));
+    await _until(
+      tester,
+      () => holds(() => paused() && _trackerFrames(tester) == (0, false)),
+    );
+    await tapPose();
+  }
+
+  // A box around the portrait, which fills x 620 to 950 and y 20 to 240.
+  final size = tester.getSize(canvas);
+  await tester.timedDragFrom(
+    at(0.64, 0.05),
+    Offset(size.width * 0.34, size.height * 0.4),
+    const Duration(milliseconds: 400),
+  );
+  await _until(
+    tester,
+    () => holds(() => (_trackerShare(tester, 2) ?? 0) > _trackerLeastShare),
+  );
+  expect(listed(1), isTrue, reason: id);
+  checks.add('$id:cpu:box');
+
+  final remove = find.byTooltip('Remove object 1');
+  await tester.ensureVisible(remove);
+  await settle(tester);
+  await tester.tap(remove);
+  await _until(tester, () => holds(() => !listed(1)));
+  expect(listed(2), isTrue, reason: id);
+  checks.add('$id:cpu:remove');
+
+  await tester.ensureVisible(canvas);
+  await settle(tester);
+  await tester.tap(find.byTooltip('Reset'));
+  await _until(
+    tester,
+    () => holds(
+      () => paused() && !listed(2) && _trackerFrames(tester) == (0, false),
+    ),
+  );
+  checks.add('$id:cpu:reset');
+
+  // With no object the frames are tracked all the same and none is listed.
+  await play(3);
+  expect(_trackerFrames(tester).$1, greaterThanOrEqualTo(3), reason: id);
+  expect(listed(1), isFalse, reason: id);
+  checks.add('$id:cpu:play-empty');
 }
 
 /// The cosine similarity Image Embedder shows, once it has one.
