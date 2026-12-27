@@ -200,12 +200,17 @@ what the screens ask for.
 The Mask Tracker page has tests on a fake tracker and a fake clip, which need
 no model: `test/tracker_controller_test.dart` (the order of the calls, the
 frame tracked for an object added while paused, a repeated timestamp, reset,
-closing during a frame) and `test/mask_tracker_page_test.dart` (the tap, the
-box and each button). The gallery journey
+a color per object, and the frame and mask images disposed when replaced, on
+a reset and on leaving during a frame) and `test/mask_tracker_page_test.dart`
+(the tap, the box and each button). `test/catalog_platforms_test.dart` checks
+which platforms show the tile. The gallery journey
 (`integration_test/gallery_journey_test.dart`) has a case that drives the page
-with the real model: an object from a tap whose mask must cover more than 1%
-of the frame, 15 frames played, a second object from a box, one removed, a
-reset, and three frames played with no object. The Linux x64 and arm64 desktop
+with the real model: an object from a tap, 15 frames played, a second object
+from a box, the first removed and a frame tracked without it, a reset, and
+three frames played with no object. It requires each mask to cover more than
+1% of the frame and less than its photo's part of it, the masks' image to be
+drawn and not empty, and the tracker's own count of objects to be two after
+the removal and none after the reset. The Linux x64 and arm64 desktop
 jobs (`tool/test_desktop.py`) and the macOS gallery job
 (`.github/workflows/main.yaml`) are set up to run it, in a debug and a release
 build.

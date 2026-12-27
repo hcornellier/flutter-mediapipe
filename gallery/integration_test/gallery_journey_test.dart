@@ -1162,9 +1162,49 @@ Future<String> _videoRan(WidgetTester tester, String id) async {
 const _trackerPlayFrames = 15;
 
 /// The least share of the frame, in percent, an object the journey picks
-/// must cover: the pose photo fills a third of the clip's frame and the
-/// portrait an eighth.
+/// must cover.
 const _trackerLeastShare = 1.0;
+
+/// The most an object picked in the pose photo, and one boxed in the
+/// portrait, may cover, in percent: the photos are 600 by 400 and 330 by 220
+/// pixels of the 960 by 540 frame (gallery/tool/make_sample_clip.py), 46.3%
+/// and 14.0% of it, so a larger mask has left its photo.
+const _trackerPoseMost = 50.0;
+const _trackerPortraitMost = 20.0;
+
+/// How many objects the Mask Tracker page says the tracker reported in the
+/// last frame tracked; null before the first.
+int? _trackerReported(WidgetTester tester) {
+  for (final status in _status(tester)) {
+    if (!status.parts.contains('scene.mp4')) continue;
+    for (final part in status.parts) {
+      final match = RegExp(r'^(\d+) in the last result$').firstMatch(part);
+      if (match != null) return int.parse(match.group(1)!);
+    }
+  }
+  return null;
+}
+
+/// How many pixels of the masks' image the Mask Tracker page draws over its
+/// frame are not transparent; null when it draws none. For a paused page:
+/// a frame in progress replaces the image.
+Future<int?> _trackerMaskPixels(WidgetTester tester) async {
+  final overlay = find.byKey(const ValueKey('track-overlay'));
+  if (overlay.evaluate().isEmpty) return null;
+  // A handle of the test's own, which the page cannot dispose under it.
+  final image = tester.widget<RawImage>(overlay).image!.clone();
+  try {
+    final data = await tester.runAsync(image.toByteData);
+    final rgba = data!.buffer.asUint8List();
+    var drawn = 0;
+    for (var i = 3; i < rgba.length; i += 4) {
+      if (rgba[i] != 0) drawn++;
+    }
+    return drawn;
+  } finally {
+    image.dispose();
+  }
+}
 
 /// The frames the Mask Tracker page has tracked and whether it says the
 /// clip is done, from its status line.
@@ -1194,8 +1234,10 @@ double? _trackerShare(WidgetTester tester, int id) {
 }
 
 /// Drives the Mask Tracker page on the bundled clip with the real model: an
-/// object from a tap, a few frames played, a second object from a box, one
-/// removed, a reset, and a few frames played with no object.
+/// object from a tap, a few frames played, a second object from a box, the
+/// first removed and a frame tracked without it, a reset, and a few frames
+/// played with no object. Each step reads what the tracker reported and the
+/// masks the page draws, not only the page's own list.
 Future<void> _trackObjects(
   WidgetTester tester,
   String id,
@@ -1203,6 +1245,7 @@ Future<void> _trackObjects(
 ) async {
   final canvas = find.byKey(const ValueKey('track-canvas'));
   final error = find.byKey(const ValueKey('track-error'));
+  final overlay = find.byKey(const ValueKey('track-overlay'));
   await _until(
     tester,
     () => canvas.evaluate().isNotEmpty || error.evaluate().isNotEmpty,
@@ -1235,18 +1278,38 @@ Future<void> _trackObjects(
     return rect.topLeft + Offset(rect.width * x, rect.height * y);
   }
 
-  // The middle of the pose photo, which fills x 10 to 610 and y 70 to 470
-  // of the 960 by 540 frame (gallery/tool/make_sample_clip.py). The paused
-  // page tracks one frame for the object.
+  // Object [object]'s share of the frame lies between the least and [most].
+  void expectShare(int object, double most, String when) => expect(
+    _trackerShare(tester, object),
+    allOf(greaterThan(_trackerLeastShare), lessThan(most)),
+    reason: '$id: object $object $when: ${screenText(tester)}',
+  );
+
+  // The page draws masks, and they are not empty.
+  Future<void> expectMasks(String when) async {
+    expect(overlay, findsOneWidget, reason: '$id: no masks drawn $when');
+    expect(
+      await _trackerMaskPixels(tester),
+      greaterThan(0),
+      reason: '$id: the masks drawn $when are empty',
+    );
+  }
+
+  // Taps the middle of the pose photo, which is at x 10 to 610 and y 70 to
+  // 470 of the frame before its drift (gallery/tool/make_sample_clip.py).
+  // The paused page tracks exactly one frame for the object, so the wait is
+  // for that frame.
   Future<void> tapPose() async {
+    final from = _trackerFrames(tester).$1;
     await tester.tapAt(at(0.32, 0.5));
     await _until(
       tester,
-      () => holds(() => (_trackerShare(tester, 1) ?? 0) > _trackerLeastShare),
+      () => holds(() => _trackerFrames(tester).$1 == from + 1),
     );
   }
 
   // Plays until [frames] more are tracked or the clip ends, then pauses.
+  // The frame in progress at the pause may still arrive afterwards.
   Future<void> play(int frames) async {
     final from = _trackerFrames(tester).$1;
     await tester.tap(find.byTooltip('Play'));
@@ -1264,16 +1327,16 @@ Future<void> _trackObjects(
 
   await _until(tester, () => holds(paused));
   expect(_trackerFrames(tester), (0, false), reason: id);
+  expect(overlay, findsNothing, reason: id);
   await tapPose();
   expect(_trackerFrames(tester), (1, false), reason: id);
+  expect(_trackerReported(tester), 1, reason: id);
+  expectShare(1, _trackerPoseMost, 'after the tap');
+  await expectMasks('after the tap');
   checks.add('$id:cpu:tap');
 
   await play(_trackerPlayFrames);
-  expect(
-    _trackerShare(tester, 1),
-    greaterThan(_trackerLeastShare),
-    reason: '$id: object 1 after playing: ${screenText(tester)}',
-  );
+  expectShare(1, _trackerPoseMost, 'after playing');
   // The time per frame, in every platform's log.
   for (final status in _status(tester)) {
     if (status.parts.contains('scene.mp4')) {
@@ -1293,18 +1356,30 @@ Future<void> _trackObjects(
     await tapPose();
   }
 
-  // A box around the portrait, which fills x 620 to 950 and y 20 to 240.
+  // A box over the portrait, which is at x 620 to 950 and y 20 to 240 of the
+  // frame before its drift: the drag runs from (614, 27) to (941, 243). The
+  // box waits behind the frame in progress, then tracks one frame of its
+  // own, which is the one awaited.
   final size = tester.getSize(canvas);
   await tester.timedDragFrom(
     at(0.64, 0.05),
     Offset(size.width * 0.34, size.height * 0.4),
     const Duration(milliseconds: 400),
   );
-  await _until(
-    tester,
-    () => holds(() => (_trackerShare(tester, 2) ?? 0) > _trackerLeastShare),
-  );
+  await _until(tester, () {
+    // Until a frame has object 2: tracked or lost, and no longer waiting.
+    final state = find.byKey(const ValueKey('track-object-2-state'));
+    return holds(
+      () =>
+          state.evaluate().isNotEmpty &&
+          tester.widget<Text>(state).data != 'From the next frame',
+    );
+  });
   expect(listed(1), isTrue, reason: id);
+  expect(_trackerReported(tester), 2, reason: id);
+  expectShare(1, _trackerPoseMost, 'after the box');
+  expectShare(2, _trackerPortraitMost, 'after the box');
+  await expectMasks('after the box');
   checks.add('$id:cpu:box');
 
   final remove = find.byTooltip('Remove object 1');
@@ -1313,23 +1388,50 @@ Future<void> _trackObjects(
   await tester.tap(remove);
   await _until(tester, () => holds(() => !listed(1)));
   expect(listed(2), isTrue, reason: id);
-  checks.add('$id:cpu:remove');
-
+  // One more frame, tracked for a third object: the tracker's result for it
+  // must hold that object and object 2, and not the removed one.
   await tester.ensureVisible(canvas);
   await settle(tester);
+  await tapPose();
+  expect(listed(1), isFalse, reason: id);
+  expect(listed(3), isTrue, reason: id);
+  expect(
+    _trackerReported(tester),
+    2,
+    reason: '$id: after removing object 1: ${screenText(tester)}',
+  );
+  expectShare(2, _trackerPortraitMost, 'after removing object 1');
+  await expectMasks('after removing object 1');
+  checks.add('$id:cpu:remove');
+
   await tester.tap(find.byTooltip('Reset'));
   await _until(
     tester,
     () => holds(
-      () => paused() && !listed(2) && _trackerFrames(tester) == (0, false),
+      () =>
+          paused() &&
+          !listed(2) &&
+          !listed(3) &&
+          _trackerFrames(tester) == (0, false),
     ),
   );
-  checks.add('$id:cpu:reset');
-
-  // With no object the frames are tracked all the same and none is listed.
+  expect(overlay, findsNothing, reason: id);
+  // Frames tracked after the reset: a tracker that still had an object
+  // would report it, and the page would draw it.
   await play(3);
-  expect(_trackerFrames(tester).$1, greaterThanOrEqualTo(3), reason: id);
-  expect(listed(1), isFalse, reason: id);
+  await _until(
+    tester,
+    () => holds(
+      () => _trackerFrames(tester).$1 >= 3 && _trackerReported(tester) != null,
+    ),
+  );
+  expect(
+    _trackerReported(tester),
+    0,
+    reason: '$id: after the reset: ${screenText(tester)}',
+  );
+  expect(overlay, findsNothing, reason: '$id: masks drawn after the reset');
+  checks.add('$id:cpu:reset');
   checks.add('$id:cpu:play-empty');
 }
 
