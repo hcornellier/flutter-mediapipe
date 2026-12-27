@@ -44,6 +44,16 @@ void main() {
   });
 
   test('no target bundles a task the gallery has no page for', () {
+    // Every vision task the package offers anywhere is one or the other:
+    // pinned for its page, or listed as having none. A task that lands in
+    // the vision package and is put in neither fails here.
+    for (final target in nativeTargets) {
+      expect(
+        {...models.keys, ...tasksWithoutPage},
+        containsAll(visionRuntimeTasks[target]!),
+        reason: target,
+      );
+    }
     expect(models.keys.toSet().intersection(tasksWithoutPage), isEmpty);
     for (final MapEntry(key: target, value: tasks) in targetTasks.entries) {
       expect(tasks.intersection(tasksWithoutPage), isEmpty, reason: target);
