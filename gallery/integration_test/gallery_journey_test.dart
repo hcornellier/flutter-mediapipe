@@ -1160,13 +1160,13 @@ Future<String> _videoRan(WidgetTester tester, String id) async {
 /// Frames the journey plays on the Mask Tracker page with an object, of the
 /// clip's [_clipFrames]. The tracker's call took about 0.3 s a frame on
 /// GitHub's Linux x64 runner and 0.45 s on its arm64 one (December 27,
-/// 2026); macOS has not been measured.
+/// 2026).
 const _trackerPlayFrames = 15;
 
 /// The least share of the frame, in percent, an object the journey picks
 /// must cover. A point on the pose photo selects a part of the person, not
 /// the photo: the journey's tap gave 0.6% on Linux x64 and on arm64
-/// (December 27, 2026). The box's object has not been measured.
+/// (December 27, 2026), and its box 3.9% to 4.0%.
 const _trackerLeastShare = 0.2;
 
 /// The most an object picked in the pose photo, and one boxed in the

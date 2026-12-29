@@ -176,6 +176,11 @@ The page tracks eight objects at most and leaves out strokes, points outside
 an object, a new selection for a tracked object, the color-coded mask, a
 picked file, the camera and seeking.
 
+Those three builds bundle the task's model, `edgetam_S512_m2_fp16.task`
+(36.7 MB), under the Apache License 2.0. Its `NOTICE` says the weights derive
+from Meta's EdgeTAM checkpoint, which builds on SAM 2 and RepViT, and the
+page's Info dialog passes that attribution on.
+
 ## Tests
 
 ```sh
@@ -208,14 +213,13 @@ which platforms show the tile. The gallery journey
 with the real model: an object from a tap, 15 frames played, a second object
 from a box, the first removed and a frame tracked without it, a reset, and
 three frames played with no object. It requires each mask to cover more than
-0.2% of the frame (the tap's object covered 0.6% on GitHub's Linux x64 and
-arm64 runners on December 27, 2026, in a run that stopped there) and less
+0.2% of the frame (on GitHub's Linux x64 and arm64 runners on December 27,
+2026, the tap's object covered 0.6% and the box's 3.9% to 4.0%) and less
 than its photo's part of it, the masks' image to be
 drawn and not empty, and the tracker's own count of objects to be two after
 the removal and none after the reset. The Linux x64 and arm64 desktop
 jobs (`tool/test_desktop.py`) and the macOS gallery job
-(`.github/workflows/main.yaml`) are set up to run it, in a debug and a release
-build.
+(`.github/workflows/main.yaml`) run it, in a debug and a release build.
 
 The Desktop tasks workflow also builds the actual Windows/Linux gallery,
 checks native camera plugin registration and enumeration, visits all live task
