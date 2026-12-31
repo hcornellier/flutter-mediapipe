@@ -914,6 +914,25 @@ void main() {
             ),
           ),
         );
+        // A count of objects and no array.
+        final noObjects = result(arena, [rgba, rgba]);
+        noObjects.ref.objects = nullptr;
+        expect(
+          () => copyMaskTrackerResult(
+            arena,
+            noObjects.ref,
+            maskType: MaskTrackerMaskType.objectMasks,
+            imageWidth: width,
+            imageHeight: height,
+          ),
+          throwsA(
+            isA<TaskException>().having(
+              (error) => error.message,
+              'message',
+              contains('objects are missing'),
+            ),
+          ),
+        );
       });
     });
   });

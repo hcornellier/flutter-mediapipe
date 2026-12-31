@@ -253,6 +253,9 @@ MaskTrackerResult copyMaskTrackerResult(
       '${result.objects_count} objects.',
     );
   }
+  if (result.objects_count > 0 && result.objects == nullptr) {
+    throw const TaskException('Native tracker objects are missing.');
+  }
   if (result.masks_count > 0 && result.masks == nullptr) {
     throw const TaskException('Native tracker masks are missing.');
   }
